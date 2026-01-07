@@ -4,6 +4,8 @@
 #include <cmath>
 #include <iostream>
 
+#define DIV_SQRT2 1 / 1.41421356237f
+
 WaveSimulator::WaveSimulator(int maxP) : maxPackets(maxP) {
   glGenBuffers(1, &tboID);
   glGenTextures(1, &tboTexID);
@@ -53,22 +55,97 @@ void WaveSimulator::spawnCircularWave(
 }
 
 void WaveSimulator::update(float dt) {
+  // TODO: 更新波包 pint，与反射、折射等相关
+
   for (auto &p : packets) {
-    // 1. 粒子(能量包)随群速度移动
+    // 1. 粒子(能量包)随群速度移动 (Eq. 13)
     p.p1 += p.dir1 * p.speed_group * dt;
     p.p2 += p.dir2 * p.speed_group * dt;
 
-    // 2. 更新相位
-    p.phase_drift += dt * (p.speed_phase - p.speed_group);
+    // 2. 更新相位 (Eq. 15)
+    float phase_delta = dt * (p.speed_phase - p.speed_group);
+    p.phase_drift += phase_delta;
 
     // 3. 简单的振幅衰减 (Viscosity)
     p.amplitude *= 0.99995f;
+
+    // 4. 处理波包状态转换
+    float fadeDist = 3.0f * p.wavelength;
+
+    if (p.type == FADINGIN) {
+      p.weight += phase_delta / fadeDist;  // 3λ 内淡入
+      if (p.weight >= 1.0f) {
+        p.weight = 1.0f;
+        p.type   = NORMAL;
+      }
+    } else if (p.type == FADINGOUT) {
+      p.weight -= phase_delta / fadeDist;  // 3λ 内淡出
+      if (p.weight <= 0.0f) {
+        p.weight = 0.0f;
+        p.type   = DELETE;
+      }
+    }
+
+    if (p.amplitude < 0.01f) {
+      p.type = DELETE;
+    }
   }
 
-  // 移除太弱的波包
   packets.erase(std::remove_if(packets.begin(), packets.end(),
-                    [](const WavePacket &p) { return p.amplitude < 0.01f; }),
+                    [](const WavePacket &p) { return p.type == DELETE; }),
       packets.end());
+
+  // TODO：移除完全离开模拟区域的波包
+
+  // 波包二分
+  std::vector<size_t> indices_to_split;  // 记录需要二分的波包索引
+
+  // Sec. 4.3.1 Geometric Subdivision
+  // 第一次遍历，找出需要二分的波包
+  for (size_t i = 0; i < packets.size(); i++) {
+    WavePacket &p = packets[i];
+    float d       = glm::length(p.p1 - p.p2);
+    if (p.type != NORMAL) continue;  // 只处理普通波包
+    if (d > 3 * p.wavelength) {
+      indices_to_split.push_back(i);
+      continue;
+    }
+    if (glm::dot(p.dir1, p.dir2) < cos(M_PI / 10)) {  // 18度
+      indices_to_split.push_back(i);
+      continue;
+    }
+  }
+
+  // 第二次遍历，执行二分
+  for (auto it = indices_to_split.rbegin(); it != indices_to_split.rend();
+      ++it) {
+    size_t idx       = *it;
+    WavePacket &pOld = packets[idx];
+    WavePacket pNew1 = pOld;
+    WavePacket pNew2 = pOld;
+
+    pOld.type    = FADINGOUT;
+    pNew1.type   = FADINGIN;
+    pNew2.type   = FADINGIN;
+    pNew1.weight = 0.0f;
+    pNew2.weight = 0.0f;
+
+    float r = glm::length(
+        pOld.p1 - pOld.pint);  // NOTE: 这里假设了 p1 和 p2 距离 pint 相等
+    glm::vec2 dir_sub = glm::normalize(pOld.dir1 + pOld.dir2);
+    glm::vec2 p_sub   = pOld.pint + dir_sub * r;
+
+    pNew1.p2   = p_sub;
+    pNew2.p1   = p_sub;
+    pNew1.dir2 = dir_sub;
+    pNew2.dir1 = dir_sub;
+    pNew1.amplitude *= DIV_SQRT2;
+    pNew2.amplitude *= DIV_SQRT2;
+    packets.push_back(pNew1);
+    packets.push_back(pNew2);
+  }
+
+  // TODO: Sec. 4.3.2 Dispersive Subdivision
 }
 
 void WaveSimulator::uploadUniforms(Shader &shader) {
@@ -94,7 +171,7 @@ void WaveSimulator::uploadUniforms(Shader &shader) {
     packetData.push_back(p.pint.y);
 
     // Pixel 2: amplitude, wavelength, k, phase_drift
-    packetData.push_back(p.amplitude);
+    packetData.push_back(p.amplitude * p.weight);
     packetData.push_back(p.wavelength);
     packetData.push_back(p.k_main);
     packetData.push_back(p.phase_drift);

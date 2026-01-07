@@ -4,6 +4,8 @@
 
 #include "Shader.h"
 
+enum WavePacketType { NORMAL = 0, FADINGIN = 1, FADINGOUT = 2, DELETE = 3 };
+
 // 论文核心数据结构
 struct WavePacket {
   glm::vec2 p1;
@@ -19,6 +21,8 @@ struct WavePacket {
   // float k_min;
   float k_main;
   // float k_max;
+  WavePacketType type = NORMAL;
+  float weight        = 1.0f;  // 用于计算叠加时的权重
 };
 
 class WaveSimulator {
