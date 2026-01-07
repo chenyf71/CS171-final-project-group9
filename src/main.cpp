@@ -83,7 +83,7 @@ int main() {
   WaveSimulator waveSim(65536);  // 最大 65536 个波包
 
   // 初始生成几个波浪
-  waveSim.spawnCircularWave(0, 0, 1, 1);
+  waveSim.spawnCircularWave(0, 0, 0.1, 1);
   // waveSim.spawnCircularWave(-5, 5, 1, 0);
 
   // 4. 渲染循环

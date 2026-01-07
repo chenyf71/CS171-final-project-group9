@@ -5,10 +5,9 @@
 #include <iostream>
 
 WaveSimulator::WaveSimulator(int maxP) : maxPackets(maxP) {
-    glGenBuffers(1, &tboID);
-    glGenTextures(1, &tboTexID);
+  glGenBuffers(1, &tboID);
+  glGenTextures(1, &tboTexID);
 }
-
 
 void WaveSimulator::spawnCircularWave(
     float x, float z, float amplitude, float wavelength) {
@@ -26,8 +25,8 @@ void WaveSimulator::spawnCircularWave(
     if (packets.size() < maxPackets) {
       WavePacket packet;
       // TODO: 从 0 完成初始化
-      packet.p1          = glm::vec2(x + 3 * dirX1, z + 3 * dirZ1);
-      packet.p2          = glm::vec2(x + 3 * dirX2, z + 3 * dirZ2);
+      packet.p1          = glm::vec2(x, z);
+      packet.p2          = glm::vec2(x, z);
       packet.pint        = glm::vec2(x, z);
       packet.dir1        = glm::normalize(glm::vec2(dirX1, dirZ1));
       packet.dir2        = glm::normalize(glm::vec2(dirX2, dirZ2));
@@ -63,7 +62,7 @@ void WaveSimulator::update(float dt) {
     p.phase_drift += dt * (p.speed_phase - p.speed_group);
 
     // 3. 简单的振幅衰减 (Viscosity)
-    p.amplitude *= 0.9995f;
+    p.amplitude *= 0.99995f;
   }
 
   // 移除太弱的波包
@@ -77,7 +76,8 @@ void WaveSimulator::uploadUniforms(Shader &shader) {
 
   // Serialize data to std::vector<float>
   packetData.clear();
-  packetData.reserve(packets.size() * 12); // 3 vec4s per packet * 4 floats = 12 floats
+  packetData.reserve(
+      packets.size() * 12);  // 3 vec4s per packet * 4 floats = 12 floats
 
   for (const auto &p : packets) {
     // Pixel 0: p1.xy, p2.xy
@@ -103,8 +103,8 @@ void WaveSimulator::uploadUniforms(Shader &shader) {
   if (!packetData.empty()) {
     // 1. Bind Buffer and upload data
     glBindBuffer(GL_TEXTURE_BUFFER, tboID);
-    glBufferData(GL_TEXTURE_BUFFER, packetData.size() * sizeof(float), packetData.data(),
-                 GL_DYNAMIC_DRAW);
+    glBufferData(GL_TEXTURE_BUFFER, packetData.size() * sizeof(float),
+        packetData.data(), GL_DYNAMIC_DRAW);
 
     // 2. Bind Texture to Buffer
     glActiveTexture(GL_TEXTURE0);
@@ -115,4 +115,3 @@ void WaveSimulator::uploadUniforms(Shader &shader) {
     shader.setInt("uWavePackets", 0);
   }
 }
-

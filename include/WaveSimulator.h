@@ -27,7 +27,7 @@ public:
 
   // 生成一个波包
   void spawnCircularWave(
-      float x, float z, float amplitude = 1.0f, float wavelength = 0.5f);
+      float x, float z, float amplitude = 0.1f, float wavelength = 0.5f);
 
   // 每帧物理更新
   void update(float dt);
