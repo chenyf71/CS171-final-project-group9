@@ -1,60 +1,70 @@
 #include "WaveSimulator.h"
+
 #include <algorithm>
 #include <cmath>
 #include <iostream>
 
 WaveSimulator::WaveSimulator(int maxP) : maxPackets(maxP) {}
 
-void WaveSimulator::spawnPacket(float x, float z, float dirX, float dirZ) {
-  if (packets.size() >= maxPackets)
-    return;
+void WaveSimulator::spawnCircularWave(
+    float x, float z, float amplitude, float wavelength) {
+  // 生成 12 个方向的波包
+  const int numDirections = 12;
+  for (int i = 0; i < numDirections; i++) {
+    float delta_angle = 2.0f * M_PI / numDirections;
+    float angle1      = delta_angle * i;
+    float angle2      = delta_angle * (i + 1);
+    float dirX1       = cos(angle1);
+    float dirZ1       = sin(angle1);
+    float dirX2       = cos(angle2);
+    float dirZ2       = sin(angle2);
 
-  WavePacket p;
-  p.pos = glm::vec2(x, z);
-  p.dir = glm::normalize(glm::vec2(dirX, dirZ));
+    if (packets.size() < maxPackets) {
+      WavePacket packet;
+      // TODO: 从 0 完成初始化
+      packet.p1          = glm::vec2(x + 3 * dirX1, z + 3 * dirZ1);
+      packet.p2          = glm::vec2(x + 3 * dirX2, z + 3 * dirZ2);
+      packet.pint        = glm::vec2(x, z);
+      packet.dir1        = glm::normalize(glm::vec2(dirX1, dirZ1));
+      packet.dir2        = glm::normalize(glm::vec2(dirX2, dirZ2));
+      packet.amplitude   = amplitude;
+      packet.wavelength  = wavelength;
+      packet.phase_drift = 0.0f;
 
-  // 初始参数 - 可根据艺术效果调整
-  p.amplitude = 0.5f;
-  p.wavelength = 4.0f + (rand() % 200) / 100.0f; // 随机波长 [4.0, 6.0]
-  p.envelope_size = p.wavelength * 2.5f;
-  p.phase = 0.0f;
+      // 计算波数 k 和速度
+      packet.k_main = 2.0f * M_PI / wavelength;
 
-  // --- 物理计算 (Paper Section 3.1) ---
-  const float PI = 3.1415926f;
-  p.wavenumber = 2.0f * PI / p.wavelength; // k
+      // TODO: 当前为深水波假设，如果考虑浅水需要修改这里
+      packet.speed_phase = std::sqrt(GRAVITY / packet.k_main);
+      packet.speed_group = 0.5f * packet.speed_phase;
 
-  // Deep water assumption (Simplification)
-  // Dispersion relation: omega^2 = g * k
-  float omega = sqrt(GRAVITY * p.wavenumber);
-
-  // Formula (3): Cp = omega / k
-  p.speed_phase = omega / p.wavenumber;
-
-  // Formula (5): Cg = d(omega)/dk
-  // For deep water gravity waves: Cg = 0.5 * Cp
-  p.speed_group = 0.5f * p.speed_phase;
-
-  packets.push_back(p);
-  // std::cout << "Spawned packet. Count: " << packets.size() << std::endl;
+      packets.push_back(packet);
+    } else {
+      std::cerr
+          << "[ERROR] Max wave packets reached! ERROR triggered in function "
+             "WaveSimulator::spawnCircularWave"
+          << std::endl;
+      break;
+    }
+  }
 }
 
 void WaveSimulator::update(float dt) {
   for (auto &p : packets) {
     // 1. 粒子(能量包)随群速度移动
-    p.pos += p.dir * p.speed_group * dt;
+    p.p1 += p.dir1 * p.speed_group * dt;
+    p.p2 += p.dir2 * p.speed_group * dt;
 
-    // 2. 更新相位: 波纹相对于包络移动的速度是 (Cp - Cg)
-    float relative_speed = p.speed_phase - p.speed_group;
-    p.phase += relative_speed * p.wavenumber * dt;
+    // 2. 更新相位
+    p.phase_drift += dt * (p.speed_phase - p.speed_group);
 
     // 3. 简单的振幅衰减 (Viscosity)
     p.amplitude *= 0.9995f;
   }
 
   // 移除太弱的波包
-  packets.erase(
-      std::remove_if(packets.begin(), packets.end(),
-                     [](const WavePacket &p) { return p.amplitude < 0.01f; }),
+  packets.erase(std::remove_if(packets.begin(), packets.end(),
+                    [](const WavePacket &p) { return p.amplitude < 0.01f; }),
       packets.end());
 }
 
@@ -64,11 +74,13 @@ void WaveSimulator::uploadUniforms(Shader &shader) {
   // 注意：这里使用简单的 Uniform Array，生产环境建议用 UBO
   for (int i = 0; i < packets.size(); i++) {
     std::string base = "uPackets[" + std::to_string(i) + "]";
-    shader.setVec2(base + ".pos", packets[i].pos);
-    shader.setVec2(base + ".dir", packets[i].dir);
+    shader.setVec2(base + ".p1", packets[i].p1);
+    shader.setVec2(base + ".p2", packets[i].p2);
+    shader.setVec2(base + ".dir", packets[i].dir1 + packets[i].dir2);
+    shader.setVec2(base + ".pint", packets[i].pint);
     shader.setFloat(base + ".amplitude", packets[i].amplitude);
     shader.setFloat(base + ".wavelength", packets[i].wavelength);
-    shader.setFloat(base + ".phase", packets[i].phase);
-    shader.setFloat(base + ".envelope_size", packets[i].envelope_size);
+    shader.setFloat(base + ".k", packets[i].k_main);
+    shader.setFloat(base + ".phase_drift", packets[i].phase_drift);
   }
 }
