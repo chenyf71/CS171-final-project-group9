@@ -4,7 +4,11 @@
 #include <cmath>
 #include <iostream>
 
-WaveSimulator::WaveSimulator(int maxP) : maxPackets(maxP) {}
+WaveSimulator::WaveSimulator(int maxP) : maxPackets(maxP) {
+    glGenBuffers(1, &tboID);
+    glGenTextures(1, &tboTexID);
+}
+
 
 void WaveSimulator::spawnCircularWave(
     float x, float z, float amplitude, float wavelength) {
@@ -71,16 +75,44 @@ void WaveSimulator::update(float dt) {
 void WaveSimulator::uploadUniforms(Shader &shader) {
   shader.setInt("uPacketCount", (int)packets.size());
 
-  // 注意：这里使用简单的 Uniform Array，生产环境建议用 UBO
-  for (int i = 0; i < packets.size(); i++) {
-    std::string base = "uPackets[" + std::to_string(i) + "]";
-    shader.setVec2(base + ".p1", packets[i].p1);
-    shader.setVec2(base + ".p2", packets[i].p2);
-    shader.setVec2(base + ".dir", packets[i].dir1 + packets[i].dir2);
-    shader.setVec2(base + ".pint", packets[i].pint);
-    shader.setFloat(base + ".amplitude", packets[i].amplitude);
-    shader.setFloat(base + ".wavelength", packets[i].wavelength);
-    shader.setFloat(base + ".k", packets[i].k_main);
-    shader.setFloat(base + ".phase_drift", packets[i].phase_drift);
+  // Serialize data to std::vector<float>
+  packetData.clear();
+  packetData.reserve(packets.size() * 12); // 3 vec4s per packet * 4 floats = 12 floats
+
+  for (const auto &p : packets) {
+    // Pixel 0: p1.xy, p2.xy
+    packetData.push_back(p.p1.x);
+    packetData.push_back(p.p1.y);
+    packetData.push_back(p.p2.x);
+    packetData.push_back(p.p2.y);
+
+    // Pixel 1: dir.xy, pint.xy
+    glm::vec2 D = p.dir1 + p.dir2;
+    packetData.push_back(D.x);
+    packetData.push_back(D.y);
+    packetData.push_back(p.pint.x);
+    packetData.push_back(p.pint.y);
+
+    // Pixel 2: amplitude, wavelength, k, phase_drift
+    packetData.push_back(p.amplitude);
+    packetData.push_back(p.wavelength);
+    packetData.push_back(p.k_main);
+    packetData.push_back(p.phase_drift);
+  }
+
+  if (!packetData.empty()) {
+    // 1. Bind Buffer and upload data
+    glBindBuffer(GL_TEXTURE_BUFFER, tboID);
+    glBufferData(GL_TEXTURE_BUFFER, packetData.size() * sizeof(float), packetData.data(),
+                 GL_DYNAMIC_DRAW);
+
+    // 2. Bind Texture to Buffer
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_BUFFER, tboTexID);
+    glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32F, tboID);
+
+    // 3. Set sampler uniform to unit 0
+    shader.setInt("uWavePackets", 0);
   }
 }
+

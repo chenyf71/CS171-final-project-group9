@@ -42,4 +42,9 @@ private:
   std::vector<WavePacket> packets;
   int maxPackets;
   const float GRAVITY = 9.81f;
+
+  // OpenGL Texture Buffer Object handles
+  unsigned int tboID;
+  unsigned int tboTexID;
+  std::vector<float> packetData;
 };

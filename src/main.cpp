@@ -80,7 +80,7 @@ int main() {
   // 3. 初始化模块
   Shader waterShader("shaders/water_vs.glsl", "shaders/water_fs.glsl");
   WaterMesh waterMesh(200, 0.1f);  // 200x200 网格
-  WaveSimulator waveSim(1000);  // 最大100个波包
+  WaveSimulator waveSim(65536);  // 最大 65536 个波包
 
   // 初始生成几个波浪
   waveSim.spawnCircularWave(0, 0, 1, 1);
