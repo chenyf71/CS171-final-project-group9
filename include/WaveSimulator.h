@@ -1,24 +1,20 @@
 #pragma once
+#include "Shader.h"
 #include <glm/glm.hpp>
 #include <vector>
 
-#include "Shader.h"
-
 // 论文核心数据结构
 struct WavePacket {
-  glm::vec2 p1;
-  glm::vec2 p2;
-  glm::vec2 pint;     // 圆心位置
-  glm::vec2 dir1;     // must be normalized
-  glm::vec2 dir2;     // must be normalized
-  float amplitude;    // 振幅
-  float wavelength;   // 波长
-  float phase_drift;  // 累积相位
-  float speed_group;  // 群速度 Cg
-  float speed_phase;  // 相速度 Cp
-  // float k_min;
-  float k_main;
-  // float k_max;
+  glm::vec2 pos;       // 粒子位置
+  glm::vec2 dir;       // 传播方向
+  float amplitude;     // 振幅
+  float wavelength;    // 波长
+  float phase;         // 累积相位
+  float envelope_size; // 包络大小 (sigma)
+
+  float speed_group; // 群速度 Cg
+  float speed_phase; // 相速度 Cp
+  float wavenumber;  // k
 };
 
 class WaveSimulator {
@@ -26,8 +22,7 @@ public:
   WaveSimulator(int maxPackets = 100);
 
   // 生成一个波包
-  void spawnCircularWave(
-      float x, float z, float amplitude = 1.0f, float wavelength = 0.5f);
+  void spawnPacket(float x, float z, float dirX, float dirZ);
 
   // 每帧物理更新
   void update(float dt);
