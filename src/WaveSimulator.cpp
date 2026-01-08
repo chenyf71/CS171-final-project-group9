@@ -6,7 +6,12 @@
 
 #define DIV_SQRT2 1 / 1.41421356237f
 
-glm::vec2 WavePacket::getSpeeds(const float h) const {
+const float FADING_DISTANCE_M = 3.0f;  // 用于淡入淡出效果的距离，不能为0！！！
+const float GEO_SD_DISTANCE_M_TH = 3.0f;       // 用于几何二分的阈值
+const float GEO_SD_ANGLE_TH = cos(M_PI / 10);  // 用于几何二分的阈值（18度）
+const float DIS_SD_M_TH     = 1.3f;            // 用于色散二分的阈值
+
+glm::vec2 WavePacket::getSpeeds(const float h, const float k) const {
   float t           = tanh(k * h);
   float a           = k * (GRAVITY + WATER_SIGMA_RHO_RATIO * k * k);
   float da          = 3 * k * k * WATER_SIGMA_RHO_RATIO + GRAVITY;
@@ -25,8 +30,10 @@ WaveSimulator::WaveSimulator(int maxP) : maxPackets(maxP) {
 
 void WaveSimulator::spawnCircularWave(
     float x, float z, float amplitude, float wavelength) {
-  // 生成 12 个方向的波包
-  const int numDirections = 12;
+  // TODO: 在临界 k 处二分
+
+  // 生成 24 个方向的波包
+  const int numDirections = 24;
   for (int i = 0; i < numDirections; i++) {
     float delta_angle = 2.0f * M_PI / numDirections;
     float angle1      = delta_angle * i;
@@ -45,10 +52,12 @@ void WaveSimulator::spawnCircularWave(
       float phase_drift = 0.0f;
 
       // 计算波数 k 和速度
-      float k = 2.0f * M_PI / wavelength;
+      float k     = 2.0f * M_PI / wavelength;
+      float k_min = k / 1.5f;
+      float k_max = k * 1.5f;
 
-      packets.emplace_back(
-          p1, p2, pint, dir1, dir2, amplitude, wavelength, phase_drift, k);
+      packets.emplace_back(p1, p2, pint, dir1, dir2, amplitude, wavelength,
+          phase_drift, k, k_min, k_max);
     } else {
       std::cerr
           << "[ERROR] Max wave packets reached! ERROR triggered in function "
@@ -66,7 +75,7 @@ void WaveSimulator::update(float dt) {
 
   for (auto &p : packets) {
     // 计算速度
-    glm::vec2 speeds = p.getSpeeds(depth);
+    glm::vec2 speeds = p.getSpeeds(depth, p.k_main);
     float speedPhase = speeds.x;
     float speedGroup = speeds.y;
 
@@ -78,11 +87,16 @@ void WaveSimulator::update(float dt) {
     float phase_delta = dt * (speedPhase - speedGroup);
     p.phase_drift += phase_delta;
 
-    // 3. 简单的振幅衰减 (Viscosity)
+    // 3. 更新波包长度（色散） (Eq. 14)
+    float speedGroupFast = p.getSpeeds(depth, p.k_max).y;
+    float speedGroupSlow = p.getSpeeds(depth, p.k_min).y;
+    p.length += std::abs(speedGroupFast - speedGroupSlow) * dt;
+
+    // 4. 简单的振幅衰减 (Viscosity)
     p.amplitude *= 0.99995f;
 
-    // 4. 处理波包状态转换
-    float fadeDist = 3.0f * p.wavelength;
+    // 5. 处理波包状态转换
+    float fadeDist = FADING_DISTANCE_M * p.wavelength;
 
     if (p.type == FADINGIN) {
       p.weight += phase_delta / fadeDist;  // 3λ 内淡入
@@ -98,7 +112,7 @@ void WaveSimulator::update(float dt) {
       }
     }
 
-    if (p.amplitude < 0.01f) {
+    if (p.amplitude < 0.0001f) {
       p.type = DELETE;
     }
   }
@@ -118,11 +132,11 @@ void WaveSimulator::update(float dt) {
     WavePacket &p = packets[i];
     float d       = glm::length(p.p1 - p.p2);
     if (p.type != NORMAL) continue;  // 只处理普通波包
-    if (d > 3 * p.wavelength) {
+    if (d > GEO_SD_DISTANCE_M_TH * p.wavelength) {
       indices_to_split.push_back(i);
       continue;
     }
-    if (glm::dot(p.dir1, p.dir2) < cos(M_PI / 10)) {  // 18度
+    if (glm::dot(p.dir1, p.dir2) < GEO_SD_ANGLE_TH) {  // 18度
       indices_to_split.push_back(i);
       continue;
     }
@@ -131,7 +145,8 @@ void WaveSimulator::update(float dt) {
   // 第二次遍历，执行二分
   for (auto it = indices_to_split.rbegin(); it != indices_to_split.rend();
       ++it) {
-    size_t idx       = *it;
+    size_t idx = *it;
+
     WavePacket &pOld = packets[idx];
     WavePacket pNew1 = pOld;
     WavePacket pNew2 = pOld;
@@ -157,7 +172,59 @@ void WaveSimulator::update(float dt) {
     packets.push_back(pNew2);
   }
 
-  // TODO: Sec. 4.3.2 Dispersive Subdivision
+  // Sec. 4.3.2 Dispersive Subdivision
+  indices_to_split.clear();
+
+  // 第一次遍历，找出需要二分的波包
+  for (size_t i = 0; i < packets.size(); i++) {
+    WavePacket &p = packets[i];
+    if (p.type != NORMAL) continue;  // 只处理普通波包
+    if (p.length > DIS_SD_M_TH * p.original_length) {
+      indices_to_split.push_back(i);
+    }
+  }
+
+  // 第二次遍历，执行二分
+  for (auto it = indices_to_split.rbegin(); it != indices_to_split.rend();
+      ++it) {
+    size_t idx = *it;
+
+    WavePacket &pOld = packets[idx];
+    WavePacket pNew1 = pOld;
+    WavePacket pNew2 = pOld;
+
+    pOld.type    = FADINGOUT;
+    pNew1.type   = FADINGIN;
+    pNew2.type   = FADINGIN;
+    pNew1.weight = 0.0f;
+    pNew2.weight = 0.0f;
+
+    float k_sub  = (pOld.k_min + pOld.k_max) / 2.0f;
+    pNew1.k_max  = k_sub;
+    pNew2.k_min  = k_sub;
+    pNew1.k_main = (pNew1.k_min + pNew1.k_max) / 2;
+    pNew2.k_main = (pNew2.k_min + pNew2.k_max) / 2;
+
+    float length          = (pOld.length - pOld.original_length) / 2.0f;
+    pNew1.length          = length;
+    pNew2.length          = length;
+    pNew1.wavelength      = 2.0f * M_PI / pNew1.k_main;
+    pNew2.wavelength      = 2.0f * M_PI / pNew2.k_main;
+
+    pNew1.amplitude *=
+        pNew2.k_main *
+        std::sqrt(
+            (WATER_RHO_GRAVITY + WATER_SIGMA * pOld.k_main * pOld.k_main) /
+            (WATER_RHO_GRAVITY * (pNew1.k_main * pNew1.k_main +
+                                     pNew2.k_main * pNew2.k_main) +
+                2 * WATER_SIGMA * pNew1.k_main * pNew1.k_main * pNew2.k_main *
+                    pNew2.k_main));  // Eq. 38
+    pNew2.amplitude =
+        pNew1.amplitude * (pNew1.k_main / pNew2.k_main);  // Eq. 39
+
+    packets.push_back(pNew1);
+    packets.push_back(pNew2);
+  }
 }
 
 void WaveSimulator::uploadUniforms(Shader &shader) {
@@ -185,7 +252,7 @@ void WaveSimulator::uploadUniforms(Shader &shader) {
     // Pixel 2: amplitude, wavelength, k, phase_drift
     packetData.push_back(p.amplitude * p.weight);
     packetData.push_back(p.wavelength);
-    packetData.push_back(p.k);
+    packetData.push_back(p.k_main);
     packetData.push_back(p.phase_drift);
   }
 

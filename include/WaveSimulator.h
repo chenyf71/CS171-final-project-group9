@@ -8,6 +8,7 @@ const float GRAVITY               = 9.81f;    // 重力加速度
 const float WATER_RHO             = 1000.0f;  // 水的密度 kg/m^3
 const float WATER_SIGMA           = 0.0728f;  // 水的表面张力 N/m
 const float WATER_SIGMA_RHO_RATIO = WATER_SIGMA / WATER_RHO;
+const float WATER_RHO_GRAVITY     = GRAVITY * WATER_RHO;
 
 enum WavePacketType { NORMAL = 0, FADINGIN = 1, FADINGOUT = 2, DELETE = 3 };
 
@@ -16,8 +17,8 @@ class WavePacket {
 public:
   WavePacket(const glm::vec2 &p1_, const glm::vec2 &p2_, const glm::vec2 &pint_,
       const glm::vec2 &dir1_, const glm::vec2 &dir2_, float amplitude_,
-      float wavelength_, float phase_drift_, float k_main_,
-      WavePacketType type_ = NORMAL, float weight_ = 1.0f)
+      float wavelength_, float phase_drift_, float k_main_, float k_min_,
+      float k_max_, WavePacketType type_ = NORMAL, float weight_ = 1.0f)
       : p1(p1_),
         p2(p2_),
         pint(pint_),
@@ -26,9 +27,14 @@ public:
         amplitude(amplitude_),
         wavelength(wavelength_),
         phase_drift(phase_drift_),
-        k(k_main_),
+        k_main(k_main_),
+        k_min(k_min_),
+        k_max(k_max_),
         type(type_),
-        weight(weight_) {}
+        weight(weight_) {
+    length          = 3 * wavelength_;
+    original_length = length;
+  }
 
   // 允许使用编译器生成的拷贝/移动构造和赋值
   WavePacket(const WavePacket &)            = default;
@@ -44,11 +50,15 @@ public:
   float amplitude;    // 振幅
   float wavelength;   // 波长
   float phase_drift;  // 累积相位
-  float k;
+  float k_main;
+  float k_min;
+  float k_max;
+  float length;
+  float original_length;
   WavePacketType type = NORMAL;
   float weight        = 1.0f;  // 用于计算叠加时的权重
 
-  glm::vec2 getSpeeds(const float h) const;
+  glm::vec2 getSpeeds(const float h, const float k) const;
 };
 
 class WaveSimulator {
