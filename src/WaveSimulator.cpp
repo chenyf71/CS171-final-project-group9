@@ -44,8 +44,8 @@ void WaveSimulator::spawnCircularWave(
     float dirZ2       = sin(angle2);
 
     if (packets.size() < maxPackets) {
-      glm::vec2 p1(x, z);
-      glm::vec2 p2(x, z);
+      glm::vec2 p1(x+dirX1*wavelength, z+dirZ1*wavelength);
+      glm::vec2 p2(x+dirX2*wavelength, z+dirZ2*wavelength);
       glm::vec2 pint(x, z);
       glm::vec2 dir1    = glm::normalize(glm::vec2(dirX1, dirZ1));
       glm::vec2 dir2    = glm::normalize(glm::vec2(dirX2, dirZ2));
@@ -79,6 +79,10 @@ void WaveSimulator::update(float dt) {
     float speedPhase = speeds.x;
     float speedGroup = speeds.y;
 
+    // 保存当前能量用于振幅衰减计算
+    float atn0 = glm::length(p.p1 - p.p2) * p.length;
+    float t0   = WATER_RHO_GRAVITY + WATER_SIGMA * p.k_main * p.k_main;
+
     // 1. 粒子(能量包)随群速度移动 (Eq. 13)
     p.p1 += p.dir1 * speedGroup * dt;
     p.p2 += p.dir2 * speedGroup * dt;
@@ -92,8 +96,15 @@ void WaveSimulator::update(float dt) {
     float speedGroupSlow = p.getSpeeds(depth, p.k_min).y;
     p.length += std::abs(speedGroupFast - speedGroupSlow) * dt;
 
-    // 4. 简单的振幅衰减 (Viscosity)
-    p.amplitude *= 0.99995f;
+    // 4. 振幅衰减
+    // 能量守恒衰减
+    float atn1 = glm::length(p.p1 - p.p2) * p.length;
+    float t1   = WATER_RHO_GRAVITY + WATER_SIGMA * p.k_main * p.k_main;
+    p.amplitude *= std::sqrt((atn0 * t0) / (atn1 * t1));  // Eq. 17
+
+    // 额外的振幅衰减（TODO：要严格复现论文，需要使用 Eq. 18 和 Sec. 3.4 的
+    // 算法，但是上述算法只是一种减小计算量的策略，不是真实的物理模拟。这里先暂时忽略）
+    p.amplitude *= 0.9995f;
 
     // 5. 处理波包状态转换
     float fadeDist = FADING_DISTANCE_M * p.getWavelength();  // 3λ
@@ -112,7 +123,7 @@ void WaveSimulator::update(float dt) {
       }
     }
 
-    if (p.amplitude < 0.0001f) {
+    if (p.amplitude < 0.001f) {
       p.type = DELETE;
     }
   }
