@@ -19,7 +19,10 @@
 const unsigned int SCR_WIDTH  = 1280;
 const unsigned int SCR_HEIGHT = 720;
 
-bool isSimulationRunning = false;
+// 模拟控制
+bool isPaused      = false;  // 是否暂停
+bool stepRequested = false;  // 是否请求单步
+bool xPressed      = false;  // X 键是否处于按下状态（用于边缘触发）
 
 // 相机系统
 Camera camera(glm::vec3(0.0f, 10.0f, 30.0f));  // 初始位置 (0, 10, 30)
@@ -103,8 +106,20 @@ int main() {
     // 输入处理
     processInput(window, waveSim, debugVis);
 
-    // 物理更新
-    waveSim.update(deltaTime);
+    // 物理更新（支持暂停与单步）
+    float simDeltaTime = 0.0f;
+    if (!isPaused) {
+      // 正常运行
+      simDeltaTime = deltaTime;
+    } else if (stepRequested) {
+      // 暂停状态下，单步前进 0.1 秒
+      simDeltaTime  = 0.1f;
+      stepRequested = false;
+    }
+
+    if (simDeltaTime > 0.0f) {
+      waveSim.update(simDeltaTime);
+    }
 
     // 渲染设置
     glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
@@ -184,6 +199,28 @@ void processInput(
   }
   if (glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_RELEASE) {
     spacePressed = false;
+  }
+
+  // --- 暂停 / 单步 / 继续 ---
+  // X 键：
+  //   - 若当前未暂停 -> 进入暂停状态
+  //   - 若当前已暂停 -> 单步前进 0.1 毫秒
+  if (glfwGetKey(window, GLFW_KEY_X) == GLFW_PRESS && !xPressed) {
+    if (!isPaused) {
+      isPaused = true;
+    } else {
+      stepRequested = true;
+    }
+    xPressed = true;
+  }
+  if (glfwGetKey(window, GLFW_KEY_X) == GLFW_RELEASE) {
+    xPressed = false;
+  }
+
+  // C 键：继续运行（退出暂停状态）
+  if (glfwGetKey(window, GLFW_KEY_C) == GLFW_PRESS) {
+    isPaused      = false;
+    stepRequested = false;
   }
 
   debugVis.processInput(window);
