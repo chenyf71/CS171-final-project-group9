@@ -124,67 +124,72 @@ void WaveSimulator::update(float dt) {
   // TODO：移除完全离开模拟区域的波包
 
   // 波包二分
-  std::vector<size_t> indices_to_split;  // 记录需要二分的波包索引
 
   // Sec. 4.3.1 Geometric Subdivision
-  // 第一次遍历，找出需要二分的波包
-  for (size_t i = 0; i < packets.size(); i++) {
-    WavePacket &p = packets[i];
-    float d       = glm::length(p.p1 - p.p2);
-    if (p.type != NORMAL) continue;  // 只处理普通波包
-    if (d > GEO_SD_DISTANCE_M_TH * p.getWavelength()) {
-      indices_to_split.push_back(i);
-      continue;
-    }
-    if (glm::dot(p.dir1, p.dir2) < GEO_SD_ANGLE_TH) {  // 18度
-      indices_to_split.push_back(i);
-      continue;
-    }
-  }
+  subdivide(
+      [](const WavePacket &p) {
+        float d = glm::length(p.p1 - p.p2);
+        return (d > GEO_SD_DISTANCE_M_TH * p.getWavelength()) ||
+               (glm::dot(p.dir1, p.dir2) < GEO_SD_ANGLE_TH);
+      },
+      [](const WavePacket &pOld, WavePacket &pNew1, WavePacket &pNew2) {
+        float r = glm::length(
+            pOld.p1 - pOld.pint);  // NOTE: 这里假设了 p1 和 p2 距离 pint 相等
+        glm::vec2 dir_sub = glm::normalize(pOld.dir1 + pOld.dir2);
+        glm::vec2 p_sub   = pOld.pint + dir_sub * r;
 
-  // 第二次遍历，执行二分
-  for (auto it = indices_to_split.rbegin(); it != indices_to_split.rend();
-      ++it) {
-    size_t idx = *it;
-
-    WavePacket &pOld = packets[idx];
-    WavePacket pNew1 = pOld;
-    WavePacket pNew2 = pOld;
-
-    pOld.type    = FADINGOUT;
-    pNew1.type   = FADINGIN;
-    pNew2.type   = FADINGIN;
-    pNew1.weight = 0.0f;
-    pNew2.weight = 0.0f;
-
-    float r = glm::length(
-        pOld.p1 - pOld.pint);  // NOTE: 这里假设了 p1 和 p2 距离 pint 相等
-    glm::vec2 dir_sub = glm::normalize(pOld.dir1 + pOld.dir2);
-    glm::vec2 p_sub   = pOld.pint + dir_sub * r;
-
-    pNew1.p2   = p_sub;
-    pNew2.p1   = p_sub;
-    pNew1.dir2 = dir_sub;
-    pNew2.dir1 = dir_sub;
-    pNew1.amplitude *= DIV_SQRT2;
-    pNew2.amplitude *= DIV_SQRT2;
-    packets.push_back(pNew1);
-    packets.push_back(pNew2);
-  }
+        pNew1.p2   = p_sub;
+        pNew2.p1   = p_sub;
+        pNew1.dir2 = dir_sub;
+        pNew2.dir1 = dir_sub;
+        pNew1.amplitude *= DIV_SQRT2;
+        pNew2.amplitude *= DIV_SQRT2;
+      });
 
   // Sec. 4.3.2 Dispersive Subdivision
-  indices_to_split.clear();
+  subdivide(
+      [](const WavePacket &p) {
+        return p.length > DIS_SD_M_TH * p.original_length;
+      },
+      [](const WavePacket &pOld, WavePacket &pNew1, WavePacket &pNew2) {
+        float k_sub  = (pOld.k_min + pOld.k_max) / 2.0f;
+        pNew1.k_max  = k_sub;
+        pNew2.k_min  = k_sub;
+        pNew1.k_main = (pNew1.k_min + pNew1.k_max) / 2;
+        pNew2.k_main = (pNew2.k_min + pNew2.k_max) / 2;
 
-  // 第一次遍历，找出需要二分的波包
+        float length = (pOld.length - pOld.original_length) / 2.0f;
+        pNew1.length = length;
+        pNew2.length = length;
+
+        pNew1.amplitude *=
+            pNew2.k_main *
+            std::sqrt(
+                (WATER_RHO_GRAVITY + WATER_SIGMA * pOld.k_main * pOld.k_main) /
+                (WATER_RHO_GRAVITY * (pNew1.k_main * pNew1.k_main +
+                                         pNew2.k_main * pNew2.k_main) +
+                    2 * WATER_SIGMA * pNew1.k_main * pNew1.k_main *
+                        pNew2.k_main * pNew2.k_main));  // Eq. 38
+        pNew2.amplitude =
+            pNew1.amplitude * (pNew1.k_main / pNew2.k_main);  // Eq. 39
+      });
+}
+
+void WaveSimulator::subdivide(std::function<bool(const WavePacket &)> condition,
+    std::function<void(const WavePacket &, WavePacket &, WavePacket &)>
+        splitLogic) {
+  std::vector<size_t> indices_to_split;
+
+  // 1. Find packets to split
   for (size_t i = 0; i < packets.size(); i++) {
-    WavePacket &p = packets[i];
-    if (p.type != NORMAL) continue;  // 只处理普通波包
-    if (p.length > DIS_SD_M_TH * p.original_length) {
+    const WavePacket &p = packets[i];
+    if (p.type != NORMAL) continue;
+    if (condition(p)) {
       indices_to_split.push_back(i);
     }
   }
 
-  // 第二次遍历，执行二分
+  // 2. Perform split
   for (auto it = indices_to_split.rbegin(); it != indices_to_split.rend();
       ++it) {
     size_t idx = *it;
@@ -199,26 +204,7 @@ void WaveSimulator::update(float dt) {
     pNew1.weight = 0.0f;
     pNew2.weight = 0.0f;
 
-    float k_sub  = (pOld.k_min + pOld.k_max) / 2.0f;
-    pNew1.k_max  = k_sub;
-    pNew2.k_min  = k_sub;
-    pNew1.k_main = (pNew1.k_min + pNew1.k_max) / 2;
-    pNew2.k_main = (pNew2.k_min + pNew2.k_max) / 2;
-
-    float length = (pOld.length - pOld.original_length) / 2.0f;
-    pNew1.length = length;
-    pNew2.length = length;
-
-    pNew1.amplitude *=
-        pNew2.k_main *
-        std::sqrt(
-            (WATER_RHO_GRAVITY + WATER_SIGMA * pOld.k_main * pOld.k_main) /
-            (WATER_RHO_GRAVITY * (pNew1.k_main * pNew1.k_main +
-                                     pNew2.k_main * pNew2.k_main) +
-                2 * WATER_SIGMA * pNew1.k_main * pNew1.k_main * pNew2.k_main *
-                    pNew2.k_main));  // Eq. 38
-    pNew2.amplitude =
-        pNew1.amplitude * (pNew1.k_main / pNew2.k_main);  // Eq. 39
+    splitLogic(pOld, pNew1, pNew2);
 
     packets.push_back(pNew1);
     packets.push_back(pNew2);

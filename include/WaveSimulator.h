@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <glm/glm.hpp>
 #include <vector>
 
@@ -89,4 +90,8 @@ private:
   unsigned int tboID;
   unsigned int tboTexID;
   std::vector<float> packetData;
+
+  void subdivide(std::function<bool(const WavePacket &)> condition,
+      std::function<void(const WavePacket &, WavePacket &, WavePacket &)>
+          splitLogic);
 };
