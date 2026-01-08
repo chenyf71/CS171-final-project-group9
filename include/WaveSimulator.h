@@ -4,10 +4,38 @@
 
 #include "Shader.h"
 
+const float GRAVITY               = 9.81f;    // 重力加速度
+const float WATER_RHO             = 1000.0f;  // 水的密度 kg/m^3
+const float WATER_SIGMA           = 0.0728f;  // 水的表面张力 N/m
+const float WATER_SIGMA_RHO_RATIO = WATER_SIGMA / WATER_RHO;
+
 enum WavePacketType { NORMAL = 0, FADINGIN = 1, FADINGOUT = 2, DELETE = 3 };
 
 // 论文核心数据结构
-struct WavePacket {
+class WavePacket {
+public:
+  WavePacket(const glm::vec2 &p1_, const glm::vec2 &p2_, const glm::vec2 &pint_,
+      const glm::vec2 &dir1_, const glm::vec2 &dir2_, float amplitude_,
+      float wavelength_, float phase_drift_, float k_main_,
+      WavePacketType type_ = NORMAL, float weight_ = 1.0f)
+      : p1(p1_),
+        p2(p2_),
+        pint(pint_),
+        dir1(dir1_),
+        dir2(dir2_),
+        amplitude(amplitude_),
+        wavelength(wavelength_),
+        phase_drift(phase_drift_),
+        k(k_main_),
+        type(type_),
+        weight(weight_) {}
+
+  // 允许使用编译器生成的拷贝/移动构造和赋值
+  WavePacket(const WavePacket &)            = default;
+  WavePacket(WavePacket &&)                 = default;
+  WavePacket &operator=(const WavePacket &) = default;
+  WavePacket &operator=(WavePacket &&)      = default;
+
   glm::vec2 p1;
   glm::vec2 p2;
   glm::vec2 pint;     // 圆心位置
@@ -16,13 +44,11 @@ struct WavePacket {
   float amplitude;    // 振幅
   float wavelength;   // 波长
   float phase_drift;  // 累积相位
-  float speed_group;  // 群速度 Cg
-  float speed_phase;  // 相速度 Cp
-  // float k_min;
-  float k_main;
-  // float k_max;
+  float k;
   WavePacketType type = NORMAL;
   float weight        = 1.0f;  // 用于计算叠加时的权重
+
+  glm::vec2 getSpeeds(const float h) const;
 };
 
 class WaveSimulator {
@@ -45,7 +71,6 @@ public:
 private:
   std::vector<WavePacket> packets;
   int maxPackets;
-  const float GRAVITY = 9.81f;
 
   // OpenGL Texture Buffer Object handles
   unsigned int tboID;

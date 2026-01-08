@@ -6,6 +6,18 @@
 
 #define DIV_SQRT2 1 / 1.41421356237f
 
+glm::vec2 WavePacket::getSpeeds(const float h) const {
+  float t           = tanh(k * h);
+  float a           = k * (GRAVITY + WATER_SIGMA_RHO_RATIO * k * k);
+  float da          = 3 * k * k * WATER_SIGMA_RHO_RATIO + GRAVITY;
+  float ww          = t * a;
+  float w           = std::sqrt(ww);  // Eq. 2
+  float speed_phase = w / k;          // Eq. 4
+  float speed_group =
+      (t * da + h * (-t * t + 1) * a) / (2 * w);  // Expansion of Eq. 5
+  return {speed_phase, speed_group};
+}
+
 WaveSimulator::WaveSimulator(int maxP) : maxPackets(maxP) {
   glGenBuffers(1, &tboID);
   glGenTextures(1, &tboTexID);
@@ -25,25 +37,18 @@ void WaveSimulator::spawnCircularWave(
     float dirZ2       = sin(angle2);
 
     if (packets.size() < maxPackets) {
-      WavePacket packet;
-      // TODO: 从 0 完成初始化
-      packet.p1          = glm::vec2(x, z);
-      packet.p2          = glm::vec2(x, z);
-      packet.pint        = glm::vec2(x, z);
-      packet.dir1        = glm::normalize(glm::vec2(dirX1, dirZ1));
-      packet.dir2        = glm::normalize(glm::vec2(dirX2, dirZ2));
-      packet.amplitude   = amplitude;
-      packet.wavelength  = wavelength;
-      packet.phase_drift = 0.0f;
+      glm::vec2 p1(x, z);
+      glm::vec2 p2(x, z);
+      glm::vec2 pint(x, z);
+      glm::vec2 dir1    = glm::normalize(glm::vec2(dirX1, dirZ1));
+      glm::vec2 dir2    = glm::normalize(glm::vec2(dirX2, dirZ2));
+      float phase_drift = 0.0f;
 
       // 计算波数 k 和速度
-      packet.k_main = 2.0f * M_PI / wavelength;
+      float k = 2.0f * M_PI / wavelength;
 
-      // TODO: 当前为深水波假设，如果考虑浅水需要修改这里
-      packet.speed_phase = std::sqrt(GRAVITY / packet.k_main);
-      packet.speed_group = 0.5f * packet.speed_phase;
-
-      packets.push_back(packet);
+      packets.emplace_back(
+          p1, p2, pint, dir1, dir2, amplitude, wavelength, phase_drift, k);
     } else {
       std::cerr
           << "[ERROR] Max wave packets reached! ERROR triggered in function "
@@ -57,13 +62,20 @@ void WaveSimulator::spawnCircularWave(
 void WaveSimulator::update(float dt) {
   // TODO: 更新波包 pint，与反射、折射等相关
 
+  const float depth = 1.0;  // TODO: 水深设为常数
+
   for (auto &p : packets) {
+    // 计算速度
+    glm::vec2 speeds = p.getSpeeds(depth);
+    float speedPhase = speeds.x;
+    float speedGroup = speeds.y;
+
     // 1. 粒子(能量包)随群速度移动 (Eq. 13)
-    p.p1 += p.dir1 * p.speed_group * dt;
-    p.p2 += p.dir2 * p.speed_group * dt;
+    p.p1 += p.dir1 * speedGroup * dt;
+    p.p2 += p.dir2 * speedGroup * dt;
 
     // 2. 更新相位 (Eq. 15)
-    float phase_delta = dt * (p.speed_phase - p.speed_group);
+    float phase_delta = dt * (speedPhase - speedGroup);
     p.phase_drift += phase_delta;
 
     // 3. 简单的振幅衰减 (Viscosity)
@@ -173,7 +185,7 @@ void WaveSimulator::uploadUniforms(Shader &shader) {
     // Pixel 2: amplitude, wavelength, k, phase_drift
     packetData.push_back(p.amplitude * p.weight);
     packetData.push_back(p.wavelength);
-    packetData.push_back(p.k_main);
+    packetData.push_back(p.k);
     packetData.push_back(p.phase_drift);
   }
 
