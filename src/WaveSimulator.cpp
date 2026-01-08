@@ -158,9 +158,11 @@ void WaveSimulator::update(float dt) {
         pNew1.k_main = (pNew1.k_min + pNew1.k_max) / 2;
         pNew2.k_main = (pNew2.k_min + pNew2.k_max) / 2;
 
-        float length = (pOld.length - pOld.original_length) / 2.0f;
-        pNew1.length = length;
-        pNew2.length = length;
+        float length          = (pOld.length - pOld.original_length) / 2.0f;
+        pNew1.length          = length;
+        pNew2.length          = length;
+        pNew1.original_length = 3 * pNew1.getWavelength();
+        pNew2.original_length = 3 * pNew2.getWavelength();
 
         pNew1.amplitude *=
             pNew2.k_main *
