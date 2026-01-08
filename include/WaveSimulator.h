@@ -59,12 +59,15 @@ public:
   float weight        = 1.0f;  // 用于计算叠加时的权重
 
   float getWavelength() const { return (2.0f * M_PI) / k_main; }
-  glm::vec2 getSpeeds(const float h, const float k) const;
+  glm::vec3 getSpeeds(const float h, const float k) const;
 };
 
 class WaveSimulator {
 public:
   WaveSimulator(int maxPackets = 100);
+
+  // 获取当前位置水深
+  float getDepthAt(const glm::vec2 &pos) const;
 
   // 生成一个波包
   void spawnCircularWave(float x, float z, float amplitude = 0.03f,

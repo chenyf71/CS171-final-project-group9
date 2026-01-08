@@ -11,7 +11,7 @@ const float GEO_SD_DISTANCE_M_TH = 3.0f;       // 用于几何二分的阈值
 const float GEO_SD_ANGLE_TH = cos(M_PI / 10);  // 用于几何二分的阈值（18度）
 const float DIS_SD_M_TH     = 1.3f;            // 用于色散二分的阈值
 
-glm::vec2 WavePacket::getSpeeds(const float h, const float k) const {
+glm::vec3 WavePacket::getSpeeds(const float h, const float k) const {
   float t           = tanh(k * h);
   float a           = k * (GRAVITY + WATER_SIGMA_RHO_RATIO * k * k);
   float da          = 3 * k * k * WATER_SIGMA_RHO_RATIO + GRAVITY;
@@ -20,7 +20,7 @@ glm::vec2 WavePacket::getSpeeds(const float h, const float k) const {
   float speed_phase = w / k;          // Eq. 4
   float speed_group =
       (t * da + h * (-t * t + 1) * a) / (2 * w);  // Expansion of Eq. 5
-  return {speed_phase, speed_group};
+  return {speed_phase, speed_group, w};
 }
 
 WaveSimulator::WaveSimulator(int maxP) : maxPackets(maxP) {
@@ -44,8 +44,8 @@ void WaveSimulator::spawnCircularWave(
     float dirZ2       = sin(angle2);
 
     if (packets.size() < maxPackets) {
-      glm::vec2 p1(x+dirX1*wavelength, z+dirZ1*wavelength);
-      glm::vec2 p2(x+dirX2*wavelength, z+dirZ2*wavelength);
+      glm::vec2 p1(x + dirX1 * wavelength, z + dirZ1 * wavelength);
+      glm::vec2 p2(x + dirX2 * wavelength, z + dirZ2 * wavelength);
       glm::vec2 pint(x, z);
       glm::vec2 dir1    = glm::normalize(glm::vec2(dirX1, dirZ1));
       glm::vec2 dir2    = glm::normalize(glm::vec2(dirX2, dirZ2));
@@ -68,20 +68,30 @@ void WaveSimulator::spawnCircularWave(
   }
 }
 
+float WaveSimulator::getDepthAt(const glm::vec2 &pos) const {
+  // TODO: 水深需要和环境对接，这里暂时先设置成一个简单的函数
+  if (pos.x > 0.0f) return 10.0f;
+  return 0.05f;
+}
+
 void WaveSimulator::update(float dt) {
   // TODO: 更新波包 pint，与反射、折射等相关
 
-  const float depth = 1.0;  // TODO: 水深设为常数
-
   for (auto &p : packets) {
+    float depth = getDepthAt(0.5f * (p.p1 + p.p2));
+
     // 计算速度
-    glm::vec2 speeds = p.getSpeeds(depth, p.k_main);
+    glm::vec3 speeds = p.getSpeeds(depth, p.k_main);
     float speedPhase = speeds.x;
     float speedGroup = speeds.y;
+    float omega      = speeds.z;
 
     // 保存当前能量用于振幅衰减计算
     float atn0 = glm::length(p.p1 - p.p2) * p.length;
     float t0   = WATER_RHO_GRAVITY + WATER_SIGMA * p.k_main * p.k_main;
+
+    // 0. 计算新波长
+    p.k_main = omega / speedPhase;
 
     // 1. 粒子(能量包)随群速度移动 (Eq. 13)
     p.p1 += p.dir1 * speedGroup * dt;
