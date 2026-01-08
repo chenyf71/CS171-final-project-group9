@@ -67,6 +67,9 @@ public:
 
   // 获取当前粒子数量
   int getPacketCount() const { return packets.size(); }
+  
+  // 获取所有波包（用于 Debug）
+  const std::vector<WavePacket>& getPackets() const { return packets; }
 
 private:
   std::vector<WavePacket> packets;

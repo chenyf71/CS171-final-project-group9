@@ -11,6 +11,7 @@
 #include "Shader.h"
 #include "WaterMesh.h"
 #include "WaveSimulator.h"
+#include "DebugVisualizer.h"
 
 // ==========================================
 // 全局变量
@@ -39,7 +40,7 @@ bool spacePressed = false;
 void framebuffer_size_callback(GLFWwindow *window, int width, int height);
 void mouse_callback(GLFWwindow *window, double xpos, double ypos);
 void scroll_callback(GLFWwindow *window, double xoffset, double yoffset);
-void processInput(GLFWwindow *window, WaveSimulator &sim);
+void processInput(GLFWwindow *window, WaveSimulator &sim, DebugVisualizer &debugVis);
 
 // ==========================================
 // 主函数
@@ -82,6 +83,9 @@ int main() {
   WaterMesh waterMesh(200, 0.1f);  // 200x200 网格
   WaveSimulator waveSim(65536);    // 最大 65536 个波包
 
+  DebugVisualizer debugVis;
+  debugVis.init();
+
   // 初始生成几个波浪
   waveSim.spawnCircularWave(0, 0, 0.1, 1);
   // waveSim.spawnCircularWave(-5, 5, 1, 0);
@@ -97,7 +101,7 @@ int main() {
     lastFrame          = currentFrame;
 
     // 输入处理
-    processInput(window, waveSim);
+    processInput(window, waveSim, debugVis);
 
     // 物理更新
     waveSim.update(deltaTime);
@@ -127,6 +131,8 @@ int main() {
     waveSim.uploadUniforms(waterShader);
     waterMesh.draw();
 
+    debugVis.draw(waveSim, projection, view, glm::mat4(1.0f));
+
     // 交换缓冲
     glfwSwapBuffers(window);
     glfwPollEvents();
@@ -147,7 +153,7 @@ int main() {
 // 函数实现
 // ==========================================
 
-void processInput(GLFWwindow *window, WaveSimulator &sim) {
+void processInput(GLFWwindow *window, WaveSimulator &sim, DebugVisualizer &debugVis) {
   if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
     glfwSetWindowShouldClose(window, true);
 
@@ -178,6 +184,8 @@ void processInput(GLFWwindow *window, WaveSimulator &sim) {
   if (glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_RELEASE) {
     spacePressed = false;
   }
+
+  debugVis.processInput(window);
 }
 
 void framebuffer_size_callback(GLFWwindow *window, int width, int height) {
