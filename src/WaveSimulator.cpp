@@ -29,7 +29,7 @@ WaveSimulator::WaveSimulator(int maxP) : maxPackets(maxP) {
 }
 
 void WaveSimulator::spawnCircularWave(
-    float x, float z, float amplitude, float wavelength) {
+    float x, float z, float amplitude, float wavelength, float k_spread) {
   // TODO: 在临界 k 处二分
 
   // 生成 24 个方向的波包
@@ -52,12 +52,12 @@ void WaveSimulator::spawnCircularWave(
       float phase_drift = 0.0f;
 
       // 计算波数 k 和速度
-      float k     = 2.0f * M_PI / wavelength;
-      float k_min = k / 1.5f;
-      float k_max = k * 1.5f;
+      float k     = (2.0f * M_PI) / wavelength;
+      float k_min = k / k_spread;
+      float k_max = k * k_spread;
 
-      packets.emplace_back(p1, p2, pint, dir1, dir2, amplitude, wavelength,
-          phase_drift, k, k_min, k_max);
+      packets.emplace_back(
+          p1, p2, pint, dir1, dir2, amplitude, phase_drift, k, k_min, k_max);
     } else {
       std::cerr
           << "[ERROR] Max wave packets reached! ERROR triggered in function "
@@ -96,7 +96,7 @@ void WaveSimulator::update(float dt) {
     p.amplitude *= 0.99995f;
 
     // 5. 处理波包状态转换
-    float fadeDist = FADING_DISTANCE_M * p.wavelength;
+    float fadeDist = FADING_DISTANCE_M * p.getWavelength();  // 3λ
 
     if (p.type == FADINGIN) {
       p.weight += phase_delta / fadeDist;  // 3λ 内淡入
@@ -132,7 +132,7 @@ void WaveSimulator::update(float dt) {
     WavePacket &p = packets[i];
     float d       = glm::length(p.p1 - p.p2);
     if (p.type != NORMAL) continue;  // 只处理普通波包
-    if (d > GEO_SD_DISTANCE_M_TH * p.wavelength) {
+    if (d > GEO_SD_DISTANCE_M_TH * p.getWavelength()) {
       indices_to_split.push_back(i);
       continue;
     }
@@ -205,11 +205,9 @@ void WaveSimulator::update(float dt) {
     pNew1.k_main = (pNew1.k_min + pNew1.k_max) / 2;
     pNew2.k_main = (pNew2.k_min + pNew2.k_max) / 2;
 
-    float length          = (pOld.length - pOld.original_length) / 2.0f;
-    pNew1.length          = length;
-    pNew2.length          = length;
-    pNew1.wavelength      = 2.0f * M_PI / pNew1.k_main;
-    pNew2.wavelength      = 2.0f * M_PI / pNew2.k_main;
+    float length = (pOld.length - pOld.original_length) / 2.0f;
+    pNew1.length = length;
+    pNew2.length = length;
 
     pNew1.amplitude *=
         pNew2.k_main *
@@ -249,11 +247,11 @@ void WaveSimulator::uploadUniforms(Shader &shader) {
     packetData.push_back(p.pint.x);
     packetData.push_back(p.pint.y);
 
-    // Pixel 2: amplitude, wavelength, k, phase_drift
+    // Pixel 2: amplitude, k, phase_drift
     packetData.push_back(p.amplitude * p.weight);
-    packetData.push_back(p.wavelength);
     packetData.push_back(p.k_main);
     packetData.push_back(p.phase_drift);
+    packetData.push_back(0.0f);  // TODO: Unused, need to be removed
   }
 
   if (!packetData.empty()) {

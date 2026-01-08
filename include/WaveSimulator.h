@@ -17,23 +17,23 @@ class WavePacket {
 public:
   WavePacket(const glm::vec2 &p1_, const glm::vec2 &p2_, const glm::vec2 &pint_,
       const glm::vec2 &dir1_, const glm::vec2 &dir2_, float amplitude_,
-      float wavelength_, float phase_drift_, float k_main_, float k_min_,
-      float k_max_, WavePacketType type_ = NORMAL, float weight_ = 1.0f)
+      float phase_drift_, float k_main_, float k_min_, float k_max_,
+      WavePacketType type_ = NORMAL, float weight_ = 1.0f)
       : p1(p1_),
         p2(p2_),
         pint(pint_),
         dir1(dir1_),
         dir2(dir2_),
         amplitude(amplitude_),
-        wavelength(wavelength_),
         phase_drift(phase_drift_),
         k_main(k_main_),
         k_min(k_min_),
         k_max(k_max_),
         type(type_),
         weight(weight_) {
-    length          = 3 * wavelength_;
-    original_length = length;
+    float wavelength_ = (2 * M_PI) / k_main;
+    length            = 3 * wavelength_;
+    original_length   = length;
   }
 
   // 允许使用编译器生成的拷贝/移动构造和赋值
@@ -48,7 +48,6 @@ public:
   glm::vec2 dir1;     // must be normalized
   glm::vec2 dir2;     // must be normalized
   float amplitude;    // 振幅
-  float wavelength;   // 波长
   float phase_drift;  // 累积相位
   float k_main;
   float k_min;
@@ -58,6 +57,7 @@ public:
   WavePacketType type = NORMAL;
   float weight        = 1.0f;  // 用于计算叠加时的权重
 
+  float getWavelength() const { return (2.0f * M_PI) / k_main; }
   glm::vec2 getSpeeds(const float h, const float k) const;
 };
 
@@ -66,8 +66,8 @@ public:
   WaveSimulator(int maxPackets = 100);
 
   // 生成一个波包
-  void spawnCircularWave(
-      float x, float z, float amplitude = 0.03f, float wavelength = 0.5f);
+  void spawnCircularWave(float x, float z, float amplitude = 0.03f,
+      float wavelength = 0.5f, float k_spread = 2.0f);
 
   // 每帧物理更新
   void update(float dt);

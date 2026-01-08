@@ -30,9 +30,10 @@ void main() {
         vec2 dir = data1.xy;
         vec2 pint = data1.zw;
         float amplitude = data2.x;
-        float wavelength = data2.y;
-        float k = data2.z;
-        float phase_drift = data2.w;
+        float k = data2.y;
+        float phase_drift = data2.z;
+
+        float wavelength = (2.0 * PI) / k;  // 由波数计算波长
 
         // 1. 圆环波坐标系转换（Fig. 5）
 
