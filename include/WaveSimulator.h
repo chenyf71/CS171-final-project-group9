@@ -57,7 +57,7 @@ public:
 
   // 生成一个波包
   void spawnCircularWave(
-      float x, float z, float amplitude = 0.1f, float wavelength = 0.5f);
+      float x, float z, float amplitude = 0.03f, float wavelength = 0.5f);
 
   // 每帧物理更新
   void update(float dt);
@@ -67,9 +67,9 @@ public:
 
   // 获取当前粒子数量
   int getPacketCount() const { return packets.size(); }
-  
+
   // 获取所有波包（用于 Debug）
-  const std::vector<WavePacket>& getPackets() const { return packets; }
+  const std::vector<WavePacket> &getPackets() const { return packets; }
 
 private:
   std::vector<WavePacket> packets;

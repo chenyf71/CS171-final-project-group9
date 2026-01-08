@@ -8,10 +8,10 @@
 #include <iostream>
 
 #include "Camera.h"
+#include "DebugVisualizer.h"
 #include "Shader.h"
 #include "WaterMesh.h"
 #include "WaveSimulator.h"
-#include "DebugVisualizer.h"
 
 // ==========================================
 // 全局变量
@@ -40,7 +40,8 @@ bool spacePressed = false;
 void framebuffer_size_callback(GLFWwindow *window, int width, int height);
 void mouse_callback(GLFWwindow *window, double xpos, double ypos);
 void scroll_callback(GLFWwindow *window, double xoffset, double yoffset);
-void processInput(GLFWwindow *window, WaveSimulator &sim, DebugVisualizer &debugVis);
+void processInput(
+    GLFWwindow *window, WaveSimulator &sim, DebugVisualizer &debugVis);
 
 // ==========================================
 // 主函数
@@ -87,10 +88,9 @@ int main() {
   debugVis.init();
 
   // 初始生成几个波浪
-  waveSim.spawnCircularWave(0, 0, 0.1, 1);
-  // waveSim.spawnCircularWave(-5, 5, 1, 0);
+  waveSim.spawnCircularWave(0, 0);
 
-  float FPS = 60.0f;
+  float FPS       = 60.0f;
   float frameTime = 1.0f / FPS;
 
   // 4. 渲染循环
@@ -153,7 +153,8 @@ int main() {
 // 函数实现
 // ==========================================
 
-void processInput(GLFWwindow *window, WaveSimulator &sim, DebugVisualizer &debugVis) {
+void processInput(
+    GLFWwindow *window, WaveSimulator &sim, DebugVisualizer &debugVis) {
   if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
     glfwSetWindowShouldClose(window, true);
 
