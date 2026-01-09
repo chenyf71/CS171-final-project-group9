@@ -64,10 +64,18 @@ public:
 
 class WaveSimulator {
 public:
-  WaveSimulator(int maxPackets = 100);
+  WaveSimulator(int maxPackets = 65536);
 
   // 获取当前位置水深
   float getDepthAt(const glm::vec2 &pos) const;
+
+  // 获取当前波包是否需要反射
+  bool shouldReflectionAt(const glm::vec2 &pos_old, const glm::vec2 &pos_new,
+      glm::vec2 &pos_i, glm::vec2 &normal) const;
+
+  // 处理反射逻辑
+  void reflectPacketAt(
+      WavePacket &packet, const glm::vec2 &pos_i, const glm::vec2 &normal);
 
   // 生成一个波包
   void spawnCircularWave(float x, float z, float amplitude = 0.03f,

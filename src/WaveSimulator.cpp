@@ -74,8 +74,49 @@ float WaveSimulator::getDepthAt(const glm::vec2 &pos) const {
   return 0.05f;
 }
 
+bool WaveSimulator::shouldReflectionAt(const glm::vec2 &pos_old,
+    const glm::vec2 &pos_new, glm::vec2 &pos_i, glm::vec2 &normal) const {
+  // TODO: 反射需要和环境对接，这里暂时先按照 x+y=0.5 这条直线反射
+
+  float d_old = pos_old.x + pos_old.y - 0.5f;
+  float d_new = pos_new.x + pos_new.y - 0.5f;
+
+  if (d_old * d_new < 0.0f) {
+    // 计算交点
+    float t = d_old / (d_old - d_new);
+    pos_i   = pos_old + t * (pos_new - pos_old);
+
+    // 计算法线
+    normal = glm::normalize(glm::vec2(1.0f, 1.0f));
+
+    return true;
+  }
+  return false;
+}
+
+glm::vec2 reflectPoint(
+    const glm::vec2 &point, const glm::vec2 &pos_i, const glm::vec2 &normal) {
+  return point - 2.0f * glm::dot(point - pos_i, normal) * normal;
+}
+
+glm::vec2 reflectDirection(const glm::vec2 &dir, const glm::vec2 &normal) {
+  return dir - 2.0f * glm::dot(dir, normal) * normal;
+}
+
+void WaveSimulator::reflectPacketAt(
+    WavePacket &p, const glm::vec2 &pos_i, const glm::vec2 &normal) {
+  glm::vec2 p1   = reflectPoint(p.p1, pos_i, normal);
+  glm::vec2 p2   = reflectPoint(p.p2, pos_i, normal);
+  glm::vec2 pint = reflectPoint(p.pint, pos_i, normal);
+  glm::vec2 dir1 = reflectDirection(p.dir1, normal);
+  glm::vec2 dir2 = reflectDirection(p.dir2, normal);
+
+  packets.emplace_back(p1, p2, pint, dir1, dir2, p.amplitude, p.phase_drift,
+      p.k_main, p.k_min, p.k_max);
+}
+
 void WaveSimulator::update(float dt) {
-  // TODO: 更新波包 pint，与反射、折射等相关
+  // TODO: 波包衍射
 
   for (auto &p : packets) {
     float depth = getDepthAt(0.5f * (p.p1 + p.p2));
@@ -86,9 +127,10 @@ void WaveSimulator::update(float dt) {
     float speedGroup = speeds.y;
     float omega      = speeds.z;
 
-    // 保存当前能量用于振幅衰减计算
-    float atn0 = glm::length(p.p1 - p.p2) * p.length;
-    float t0   = WATER_RHO_GRAVITY + WATER_SIGMA * p.k_main * p.k_main;
+    // 保存当前波前中心位置用于反射计算，以及能量用于振幅衰减计算
+    glm::vec2 p_old = 0.5f * (p.p1 + p.p2);
+    float atn0      = glm::length(p.p1 - p.p2) * p.length;
+    float t0        = WATER_RHO_GRAVITY + WATER_SIGMA * p.k_main * p.k_main;
 
     // 0. 计算新波长
     p.k_main = omega / speedPhase;
@@ -116,7 +158,13 @@ void WaveSimulator::update(float dt) {
     // 算法，但是上述算法只是一种减小计算量的策略，不是真实的物理模拟。这里先暂时忽略）
     p.amplitude *= 0.9995f;
 
-    // 5. 处理波包状态转换
+    // 5. 波包反射
+    glm::vec2 pos_i, normal;
+    if (shouldReflectionAt(p_old, 0.5f * (p.p1 + p.p2), pos_i, normal)) {
+      reflectPacketAt(p, pos_i, normal);
+    }
+
+    // 6. 处理波包状态转换
     float fadeDist = FADING_DISTANCE_M * p.getWavelength();  // 3λ
 
     if (p.type == FADINGIN) {
@@ -144,7 +192,7 @@ void WaveSimulator::update(float dt) {
 
   // TODO：移除完全离开模拟区域的波包
 
-  // 波包二分
+  // 7. 波包二分
 
   // Sec. 4.3.1 Geometric Subdivision
   subdivide(
