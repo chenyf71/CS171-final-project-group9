@@ -4,7 +4,7 @@
 #include <cmath>
 #include <iostream>
 
-#define DIV_SQRT2 1 / 1.41421356237f
+const float DIV_SQRT2 = 1.0f / std::sqrt(2.0f);
 
 const float FADING_DISTANCE_M = 3.0f;  // 用于淡入淡出效果的距离，不能为0！！！
 const float GEO_SD_DISTANCE_M_TH = 3.0f;       // 用于几何二分的阈值
@@ -23,9 +23,14 @@ glm::vec3 WavePacket::getSpeeds(const float h, const float k) const {
   return {speed_phase, speed_group, w};
 }
 
-WaveSimulator::WaveSimulator(int maxP) : maxPackets(maxP) {
+WaveSimulator::WaveSimulator(size_t maxP) : maxPackets(maxP) {
   glGenBuffers(1, &tboID);
   glGenTextures(1, &tboTexID);
+}
+
+WaveSimulator::~WaveSimulator() {
+  glDeleteBuffers(1, &tboID);
+  glDeleteTextures(1, &tboTexID);
 }
 
 void WaveSimulator::spawnCircularWave(
@@ -70,7 +75,7 @@ void WaveSimulator::spawnCircularWave(
 
 float WaveSimulator::getDepthAt(const glm::vec2 &pos) const {
   // TODO: 水深需要和环境对接，这里暂时先设置成一个简单的函数
-  if (pos.x > 0.0f) return 10.0f;
+  if (pos.x > -0.2f) return 10.0f;
   return 0.05f;
 }
 
@@ -119,7 +124,8 @@ void WaveSimulator::update(float dt) {
   // TODO: 波包衍射
 
   for (auto &p : packets) {
-    float depth = getDepthAt(0.5f * (p.p1 + p.p2));
+    glm::vec2 p_old = p.getWavefrontCenter();
+    float depth     = getDepthAt(p_old);
 
     // 计算速度
     glm::vec3 speeds = p.getSpeeds(depth, p.k_main);
@@ -127,10 +133,9 @@ void WaveSimulator::update(float dt) {
     float speedGroup = speeds.y;
     float omega      = speeds.z;
 
-    // 保存当前波前中心位置用于反射计算，以及能量用于振幅衰减计算
-    glm::vec2 p_old = 0.5f * (p.p1 + p.p2);
-    float atn0      = glm::length(p.p1 - p.p2) * p.length;
-    float t0        = WATER_RHO_GRAVITY + WATER_SIGMA * p.k_main * p.k_main;
+    // 保存当前能量用于振幅衰减计算
+    float atn0 = glm::length(p.p1 - p.p2) * p.length;
+    float t0   = WATER_RHO_GRAVITY + WATER_SIGMA * p.k_main * p.k_main;
 
     // 0. 计算新波长
     p.k_main = omega / speedPhase;
@@ -160,7 +165,7 @@ void WaveSimulator::update(float dt) {
 
     // 5. 波包反射
     glm::vec2 pos_i, normal;
-    if (shouldReflectionAt(p_old, 0.5f * (p.p1 + p.p2), pos_i, normal)) {
+    if (shouldReflectionAt(p_old, p.getWavefrontCenter(), pos_i, normal)) {
       reflectPacketAt(p, pos_i, normal);
     }
 
@@ -191,6 +196,7 @@ void WaveSimulator::update(float dt) {
       packets.end());
 
   // TODO：移除完全离开模拟区域的波包
+  // TODO：移除完全反射后原来的看不见的波包
 
   // 7. 波包二分
 
@@ -204,7 +210,7 @@ void WaveSimulator::update(float dt) {
       [](const WavePacket &pOld, WavePacket &pNew1, WavePacket &pNew2) {
         float r = glm::length(
             pOld.p1 - pOld.pint);  // NOTE: 这里假设了 p1 和 p2 距离 pint 相等
-        glm::vec2 dir_sub = glm::normalize(pOld.dir1 + pOld.dir2);
+        glm::vec2 dir_sub = pOld.getWavefrontDirection();
         glm::vec2 p_sub   = pOld.pint + dir_sub * r;
 
         pNew1.p2   = p_sub;
@@ -283,7 +289,7 @@ void WaveSimulator::subdivide(std::function<bool(const WavePacket &)> condition,
 }
 
 void WaveSimulator::uploadUniforms(Shader &shader) {
-  shader.setInt("uPacketCount", (int)packets.size());
+  shader.setInt("uPacketCount", static_cast<int>(packets.size()));
 
   // Serialize data to std::vector<float>
   packetData.clear();
@@ -298,7 +304,7 @@ void WaveSimulator::uploadUniforms(Shader &shader) {
     packetData.push_back(p.p2.y);
 
     // Pixel 1: dir.xy, pint.xy
-    glm::vec2 D = p.dir1 + p.dir2;
+    glm::vec2 D = p.getWavefrontDirection();
     packetData.push_back(D.x);
     packetData.push_back(D.y);
     packetData.push_back(p.pint.x);

@@ -60,11 +60,16 @@ public:
 
   float getWavelength() const { return (2.0f * M_PI) / k_main; }
   glm::vec3 getSpeeds(const float h, const float k) const;
+  glm::vec2 getWavefrontCenter() const { return 0.5f * (p1 + p2); }
+  glm::vec2 getWavefrontDirection() const {
+    return glm::normalize(dir1 + dir2);
+  }
 };
 
 class WaveSimulator {
 public:
-  WaveSimulator(int maxPackets = 65536);
+  WaveSimulator(size_t maxPackets = 65536);
+  ~WaveSimulator();
 
   // 获取当前位置水深
   float getDepthAt(const glm::vec2 &pos) const;
@@ -95,7 +100,7 @@ public:
 
 private:
   std::vector<WavePacket> packets;
-  int maxPackets;
+  size_t maxPackets;
 
   // OpenGL Texture Buffer Object handles
   unsigned int tboID;
