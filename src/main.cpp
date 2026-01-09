@@ -191,10 +191,13 @@ void processInput(
   // --- 波浪生成 ---
   if (glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_PRESS && !spacePressed) {
     // 简单地在相机正下方附近的随机位置生成
-    float spawnX = camera.Position.x + (rand() % 20 - 10);
-    float spawnZ = camera.Position.z + (rand() % 20 - 10) - 10.0f;
+    float spawnX = camera.Position.x + (rand() % 20 - 10) / 10.0f;
+    float spawnZ = camera.Position.z + (rand() % 20 - 10) / 10.0f;
+    float vX     = -camera.Front.x;
+    float vZ     = -camera.Front.z;
 
-    sim.spawnCircularWave({spawnX, spawnZ}, 0.03f, 13.0f, 2.0f);
+    sim.spawnDirectionalCircularWave(
+        glm::vec2(spawnX, spawnZ), glm::vec2(vX, vZ), 0.02f);
     spacePressed = true;
   }
   if (glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_RELEASE) {

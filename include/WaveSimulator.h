@@ -1,6 +1,7 @@
 #pragma once
 #include <functional>
 #include <glm/glm.hpp>
+#include <glm/gtx/norm.hpp>
 #include <vector>
 
 #include "Shader.h"
@@ -83,14 +84,19 @@ public:
       WavePacket &packet, const glm::vec2 &pos_i, const glm::vec2 &normal);
 
   // 生成一个波包
+  void spawnWavePackage(const glm::vec2 &p1, const glm::vec2 &p2,
+      const glm::vec2 &pint, const glm::vec2 &dir1, const glm::vec2 &dir2,
+      float amplitude, float phase_drift, float k, float k_min, float k_max);
+
+  // 生成一个圆形波浪（非物理准确）
   void spawnCircularWave(
       glm::vec2 pos, float amplitude, float k, float k_spread);
   void spawnCircularWave(
       glm::vec2 pos, float amplitude, float k, float k_min, float k_max);
 
-  void spawnWavePackage(const glm::vec2 &p1, const glm::vec2 &p2,
-      const glm::vec2 &pint, const glm::vec2 &dir1, const glm::vec2 &dir2,
-      float amplitude, float phase_drift, float k, float k_min, float k_max);
+  // 生成一个物体划过水面导致带初始速度的圆形波浪
+  void spawnDirectionalCircularWave(
+      glm::vec2 pos, glm::vec2 velocity, float amplitude, float k_spread = 1.5f);
 
   // 每帧物理更新
   void update(float dt);

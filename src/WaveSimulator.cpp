@@ -85,6 +85,39 @@ void WaveSimulator::spawnCircularWave(
   }
 }
 
+void WaveSimulator::spawnDirectionalCircularWave(
+    glm::vec2 pos, glm::vec2 velocity, float amplitude, float k_spread) {
+  float phase_drift = 0.0f;  // 初始相位为 0
+  glm::vec2 v_dir   = glm::normalize(velocity);
+  float v_mag       = glm::length2(velocity);
+
+  // 生成 24 个方向的波包
+  const int numDirections = 24;
+  for (int i = 0; i < numDirections; i++) {
+    float delta_angle = 2.0f * M_PI / numDirections;
+    float angle1      = delta_angle * i;
+    float angle2      = delta_angle * (i + 1);
+    float angle_mid   = delta_angle * (i + 0.5f);
+    float dirX1       = cos(angle1);
+    float dirZ1       = sin(angle1);
+    float dirX2       = cos(angle2);
+    float dirZ2       = sin(angle2);
+    glm::vec2 dir = glm::normalize(glm::vec2(cos(angle_mid), sin(angle_mid)));
+    float dot     = glm::dot(dir, v_dir);
+    float dot2    = dot * dot;                 // cos^2(theta)
+    float k       = GRAVITY / (v_mag * dot2);  // Eq. 20
+    float k_min   = k / k_spread;
+    float k_max   = k * k_spread;
+    float wavelength = wavenumber_to_wavelength(k);
+    glm::vec2 p1(pos.x + dirX1 * wavelength, pos.y + dirZ1 * wavelength);
+    glm::vec2 p2(pos.x + dirX2 * wavelength, pos.y + dirZ2 * wavelength);
+    glm::vec2 dir1 = glm::normalize(glm::vec2(dirX1, dirZ1));
+    glm::vec2 dir2 = glm::normalize(glm::vec2(dirX2, dirZ2));
+    spawnWavePackage(
+        p1, p2, pos, dir1, dir2, amplitude, phase_drift, k, k_min, k_max);
+  }
+}
+
 void WaveSimulator::spawnWavePackage(const glm::vec2 &p1, const glm::vec2 &p2,
     const glm::vec2 &pint, const glm::vec2 &dir1, const glm::vec2 &dir2,
     float amplitude, float phase_drift, float k, float k_min, float k_max) {
