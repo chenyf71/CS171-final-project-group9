@@ -91,7 +91,7 @@ int main() {
   debugVis.init();
 
   // 初始生成几个波浪
-  waveSim.spawnCircularWave(0, 0);
+  waveSim.spawnCircularWave(0, 0, 0.03f, 13.0f, 2.0f);
 
   float FPS       = 60.0f;
   float frameTime = 1.0f / FPS;
@@ -194,7 +194,7 @@ void processInput(
     float spawnX = camera.Position.x + (rand() % 20 - 10);
     float spawnZ = camera.Position.z + (rand() % 20 - 10) - 10.0f;
 
-    sim.spawnCircularWave(spawnX, spawnZ);
+    sim.spawnCircularWave(spawnX, spawnZ, 0.03f, 13.0f, 2.0f);
     spacePressed = true;
   }
   if (glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_RELEASE) {

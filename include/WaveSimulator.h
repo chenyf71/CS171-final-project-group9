@@ -83,8 +83,10 @@ public:
       WavePacket &packet, const glm::vec2 &pos_i, const glm::vec2 &normal);
 
   // 生成一个波包
-  void spawnCircularWave(float x, float z, float amplitude = 0.03f,
-      float wavelength = 0.5f, float k_spread = 2.0f);
+  void spawnCircularWave(
+      float x, float z, float amplitude, float k, float k_spread);
+  void spawnCircularWave(
+      float x, float z, float amplitude, float k, float k_min, float k_max);
 
   // 每帧物理更新
   void update(float dt);

@@ -6,10 +6,18 @@
 
 const float DIV_SQRT2 = 1.0f / std::sqrt(2.0f);
 
-const float FADING_DISTANCE_M = 3.0f;  // 用于淡入淡出效果的距离，不能为0！！！
-const float GEO_SD_DISTANCE_M_TH = 3.0f;       // 用于几何二分的阈值
-const float GEO_SD_ANGLE_TH = cos(M_PI / 10);  // 用于几何二分的阈值（18度）
-const float DIS_SD_M_TH     = 1.3f;            // 用于色散二分的阈值
+const float FADING_DISTANCE_M    = 3.0f;  // 用于淡入淡出效果的距离，不能为0
+const float GEO_SD_DISTANCE_M_TH = 3.0f;  // 用于几何二分的距离倍率阈值
+const float GEO_SD_ANGLE_TH      = cos(M_PI / 10);  // 用于几何二分的角度阈值
+const float DIS_SD_M_TH          = 1.3f;            // 用于色散二分的倍率阈值
+const float DIS_SD_CRITICAL_TH   = 143.0f;          // 用于色散二分的临界阈值
+
+float wavelength_to_wavenumber(float wavelength) {
+  return (2.0f * M_PI) / wavelength;
+}
+float wavenumber_to_wavelength(float k) {
+  return (2.0f * M_PI) / k;
+}
 
 glm::vec3 WavePacket::getSpeeds(const float h, const float k) const {
   float t           = tanh(k * h);
@@ -33,9 +41,40 @@ WaveSimulator::~WaveSimulator() {
   glDeleteTextures(1, &tboTexID);
 }
 
+glm::vec2 calculateDispersiveSubdivisionAmplitudes(
+    float k_old, float k1, float k2, float amplitude_old) {
+  float amplitude1 =
+      amplitude_old * k2 *
+      std::sqrt((WATER_RHO_GRAVITY + WATER_SIGMA * k_old * k_old) /
+                (WATER_RHO_GRAVITY * (k1 * k1 + k2 * k2) +
+                    2 * WATER_SIGMA * k1 * k1 * k2 * k2));  // Eq. 38
+  float amplitude2 = amplitude1 * (k1 / k2);                // Eq. 39
+  return {amplitude1, amplitude2};
+}
+
 void WaveSimulator::spawnCircularWave(
-    float x, float z, float amplitude, float wavelength, float k_spread) {
-  // TODO: 在临界 k 处二分
+    float x, float z, float amplitude, float k, float k_spread) {
+  float k_min = k / k_spread;
+  float k_max = k * k_spread;
+  spawnCircularWave(x, z, amplitude, k, k_min, k_max);
+}
+
+void WaveSimulator::spawnCircularWave(
+    float x, float z, float amplitude, float k, float k_min, float k_max) {
+  // 在临界 k 处二分
+  if ((k_min - DIS_SD_CRITICAL_TH) * (k_max - DIS_SD_CRITICAL_TH) < 0) {
+    float k_sub = DIS_SD_CRITICAL_TH;
+    float k1    = (k_min + k_sub) / 2;
+    float k2    = (k_sub + k_max) / 2;
+    glm::vec2 amplitudes =
+        calculateDispersiveSubdivisionAmplitudes(k, k1, k2, amplitude);
+    spawnCircularWave(x, z, amplitudes.x, k_sub, k_min, k_sub);
+    spawnCircularWave(x, z, amplitudes.y, k_sub, k_sub, k_max);
+    return;
+  }
+
+  float wavelength  = wavenumber_to_wavelength(k);
+  float phase_drift = 0.0f;  // 初始相位为 0
 
   // 生成 24 个方向的波包
   const int numDirections = 24;
@@ -52,14 +91,8 @@ void WaveSimulator::spawnCircularWave(
       glm::vec2 p1(x + dirX1 * wavelength, z + dirZ1 * wavelength);
       glm::vec2 p2(x + dirX2 * wavelength, z + dirZ2 * wavelength);
       glm::vec2 pint(x, z);
-      glm::vec2 dir1    = glm::normalize(glm::vec2(dirX1, dirZ1));
-      glm::vec2 dir2    = glm::normalize(glm::vec2(dirX2, dirZ2));
-      float phase_drift = 0.0f;
-
-      // 计算波数 k 和速度
-      float k     = (2.0f * M_PI) / wavelength;
-      float k_min = k / k_spread;
-      float k_max = k * k_spread;
+      glm::vec2 dir1 = glm::normalize(glm::vec2(dirX1, dirZ1));
+      glm::vec2 dir2 = glm::normalize(glm::vec2(dirX2, dirZ2));
 
       packets.emplace_back(
           p1, p2, pint, dir1, dir2, amplitude, phase_drift, k, k_min, k_max);
@@ -239,16 +272,10 @@ void WaveSimulator::update(float dt) {
         pNew1.original_length = 3 * pNew1.getWavelength();
         pNew2.original_length = 3 * pNew2.getWavelength();
 
-        pNew1.amplitude *=
-            pNew2.k_main *
-            std::sqrt(
-                (WATER_RHO_GRAVITY + WATER_SIGMA * pOld.k_main * pOld.k_main) /
-                (WATER_RHO_GRAVITY * (pNew1.k_main * pNew1.k_main +
-                                         pNew2.k_main * pNew2.k_main) +
-                    2 * WATER_SIGMA * pNew1.k_main * pNew1.k_main *
-                        pNew2.k_main * pNew2.k_main));  // Eq. 38
-        pNew2.amplitude =
-            pNew1.amplitude * (pNew1.k_main / pNew2.k_main);  // Eq. 39
+        glm::vec2 amplitudes = calculateDispersiveSubdivisionAmplitudes(
+            pOld.k_main, pNew1.k_main, pNew2.k_main, pOld.amplitude);
+        pNew1.amplitude = amplitudes.x;
+        pNew2.amplitude = amplitudes.y;
       });
 }
 
