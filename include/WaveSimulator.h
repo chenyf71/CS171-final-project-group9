@@ -84,9 +84,13 @@ public:
 
   // 生成一个波包
   void spawnCircularWave(
-      float x, float z, float amplitude, float k, float k_spread);
+      glm::vec2 pos, float amplitude, float k, float k_spread);
   void spawnCircularWave(
-      float x, float z, float amplitude, float k, float k_min, float k_max);
+      glm::vec2 pos, float amplitude, float k, float k_min, float k_max);
+
+  void spawnWavePackage(const glm::vec2 &p1, const glm::vec2 &p2,
+      const glm::vec2 &pint, const glm::vec2 &dir1, const glm::vec2 &dir2,
+      float amplitude, float phase_drift, float k, float k_min, float k_max);
 
   // 每帧物理更新
   void update(float dt);

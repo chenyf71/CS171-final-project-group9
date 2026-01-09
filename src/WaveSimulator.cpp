@@ -53,26 +53,14 @@ glm::vec2 calculateDispersiveSubdivisionAmplitudes(
 }
 
 void WaveSimulator::spawnCircularWave(
-    float x, float z, float amplitude, float k, float k_spread) {
+    glm::vec2 pos, float amplitude, float k, float k_spread) {
   float k_min = k / k_spread;
   float k_max = k * k_spread;
-  spawnCircularWave(x, z, amplitude, k, k_min, k_max);
+  spawnCircularWave(pos, amplitude, k, k_min, k_max);
 }
 
 void WaveSimulator::spawnCircularWave(
-    float x, float z, float amplitude, float k, float k_min, float k_max) {
-  // 在临界 k 处二分
-  if ((k_min - DIS_SD_CRITICAL_TH) * (k_max - DIS_SD_CRITICAL_TH) < 0) {
-    float k_sub = DIS_SD_CRITICAL_TH;
-    float k1    = (k_min + k_sub) / 2;
-    float k2    = (k_sub + k_max) / 2;
-    glm::vec2 amplitudes =
-        calculateDispersiveSubdivisionAmplitudes(k, k1, k2, amplitude);
-    spawnCircularWave(x, z, amplitudes.x, k_sub, k_min, k_sub);
-    spawnCircularWave(x, z, amplitudes.y, k_sub, k_sub, k_max);
-    return;
-  }
-
+    glm::vec2 pos, float amplitude, float k, float k_min, float k_max) {
   float wavelength  = wavenumber_to_wavelength(k);
   float phase_drift = 0.0f;  // 初始相位为 0
 
@@ -87,22 +75,41 @@ void WaveSimulator::spawnCircularWave(
     float dirX2       = cos(angle2);
     float dirZ2       = sin(angle2);
 
-    if (packets.size() < maxPackets) {
-      glm::vec2 p1(x + dirX1 * wavelength, z + dirZ1 * wavelength);
-      glm::vec2 p2(x + dirX2 * wavelength, z + dirZ2 * wavelength);
-      glm::vec2 pint(x, z);
-      glm::vec2 dir1 = glm::normalize(glm::vec2(dirX1, dirZ1));
-      glm::vec2 dir2 = glm::normalize(glm::vec2(dirX2, dirZ2));
+    glm::vec2 p1(pos.x + dirX1 * wavelength, pos.y + dirZ1 * wavelength);
+    glm::vec2 p2(pos.x + dirX2 * wavelength, pos.y + dirZ2 * wavelength);
+    glm::vec2 dir1 = glm::normalize(glm::vec2(dirX1, dirZ1));
+    glm::vec2 dir2 = glm::normalize(glm::vec2(dirX2, dirZ2));
 
-      packets.emplace_back(
-          p1, p2, pint, dir1, dir2, amplitude, phase_drift, k, k_min, k_max);
-    } else {
-      std::cerr
-          << "[ERROR] Max wave packets reached! ERROR triggered in function "
-             "WaveSimulator::spawnCircularWave"
-          << std::endl;
-      break;
-    }
+    spawnWavePackage(
+        p1, p2, pos, dir1, dir2, amplitude, phase_drift, k, k_min, k_max);
+  }
+}
+
+void WaveSimulator::spawnWavePackage(const glm::vec2 &p1, const glm::vec2 &p2,
+    const glm::vec2 &pint, const glm::vec2 &dir1, const glm::vec2 &dir2,
+    float amplitude, float phase_drift, float k, float k_min, float k_max) {
+  // 在临界 k 处二分
+  if ((k_min - DIS_SD_CRITICAL_TH) * (k_max - DIS_SD_CRITICAL_TH) < 0) {
+    float k_sub = DIS_SD_CRITICAL_TH;
+    float k1    = (k_min + k_sub) / 2;
+    float k2    = (k_sub + k_max) / 2;
+    glm::vec2 amplitudes =
+        calculateDispersiveSubdivisionAmplitudes(k, k1, k2, amplitude);
+    spawnWavePackage(p1, p2, pint, dir1, dir2, amplitudes.x, phase_drift, k_sub,
+        k_min, k_sub);
+    spawnWavePackage(p1, p2, pint, dir1, dir2, amplitudes.y, phase_drift, k_sub,
+        k_sub, k_max);
+    return;
+  }
+
+  if (packets.size() < maxPackets) {
+    packets.emplace_back(
+        p1, p2, pint, dir1, dir2, amplitude, phase_drift, k, k_min, k_max);
+  } else {
+    std::cerr
+        << "[ERROR] Max wave packets reached! ERROR triggered in function "
+           "WaveSimulator::spawnWavePackage"
+        << std::endl;
   }
 }
 
