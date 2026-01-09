@@ -207,7 +207,7 @@ void processInput(
   // --- 暂停 / 单步 / 继续 ---
   // X 键：
   //   - 若当前未暂停 -> 进入暂停状态
-  //   - 若当前已暂停 -> 单步前进 0.1 毫秒
+  //   - 若当前已暂停 -> 单步前进 0.1 秒
   if (glfwGetKey(window, GLFW_KEY_X) == GLFW_PRESS && !xPressed) {
     if (!isPaused) {
       isPaused = true;
