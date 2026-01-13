@@ -1,0 +1,30 @@
+# 忽略编译目录
+build/
+bin/
+out/
+
+# 忽略编译产生的临时文件
+*.obj
+*.o
+*.a
+*.lib
+*.pdb
+*.ilk
+*.exp
+
+# 忽略可执行文件
+*.exe
+*.dll
+
+# 忽略编辑器配置 (VS Code / Visual Studio)
+.vscode/
+.vs/
+*.user
+
+# 忽略 Clangd 生成的索引和数据库
+.cache/
+compile_commands.json
+
+# 系统文件
+.DS_Store
+Thumbs.db
