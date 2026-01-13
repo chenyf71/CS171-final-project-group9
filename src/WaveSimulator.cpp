@@ -1,74 +1,401 @@
 #include "WaveSimulator.h"
+
 #include <algorithm>
 #include <cmath>
 #include <iostream>
 
-WaveSimulator::WaveSimulator(int maxP) : maxPackets(maxP) {}
+const float DIV_SQRT2 = 1.0f / std::sqrt(2.0f);
 
-void WaveSimulator::spawnPacket(float x, float z, float dirX, float dirZ) {
-  if (packets.size() >= maxPackets)
+const float FADING_DISTANCE_M    = 3.0f;  // 用于淡入淡出效果的距离，不能为0
+const float GEO_SD_DISTANCE_M_TH = 3.0f;  // 用于几何二分的距离倍率阈值
+const float GEO_SD_ANGLE_TH      = cos(M_PI / 10);  // 用于几何二分的角度阈值
+const float DIS_SD_M_TH          = 1.3f;            // 用于色散二分的倍率阈值
+const float DIS_SD_CRITICAL_TH   = 143.0f;          // 用于色散二分的临界阈值
+
+float wavelength_to_wavenumber(float wavelength) {
+  return (2.0f * M_PI) / wavelength;
+}
+float wavenumber_to_wavelength(float k) {
+  return (2.0f * M_PI) / k;
+}
+
+glm::vec3 WavePacket::getSpeeds(const float h, const float k) const {
+  float t           = tanh(k * h);
+  float a           = k * (GRAVITY + WATER_SIGMA_RHO_RATIO * k * k);
+  float da          = 3 * k * k * WATER_SIGMA_RHO_RATIO + GRAVITY;
+  float ww          = t * a;
+  float w           = std::sqrt(ww);  // Eq. 2
+  float speed_phase = w / k;          // Eq. 4
+  float speed_group =
+      (t * da + h * (-t * t + 1) * a) / (2 * w);  // Expansion of Eq. 5
+  return {speed_phase, speed_group, w};
+}
+
+WaveSimulator::WaveSimulator(size_t maxP) : maxPackets(maxP) {
+  glGenBuffers(1, &tboID);
+  glGenTextures(1, &tboTexID);
+}
+
+WaveSimulator::~WaveSimulator() {
+  glDeleteBuffers(1, &tboID);
+  glDeleteTextures(1, &tboTexID);
+}
+
+glm::vec2 calculateDispersiveSubdivisionAmplitudes(
+    float k_old, float k1, float k2, float amplitude_old) {
+  float amplitude1 =
+      amplitude_old * k2 *
+      std::sqrt((WATER_RHO_GRAVITY + WATER_SIGMA * k_old * k_old) /
+                (WATER_RHO_GRAVITY * (k1 * k1 + k2 * k2) +
+                    2 * WATER_SIGMA * k1 * k1 * k2 * k2));  // Eq. 38
+  float amplitude2 = amplitude1 * (k1 / k2);                // Eq. 39
+  return {amplitude1, amplitude2};
+}
+
+void WaveSimulator::spawnCircularWave(
+    glm::vec2 pos, float amplitude, float k, float k_spread) {
+  float k_min = k / k_spread;
+  float k_max = k * k_spread;
+  spawnCircularWave(pos, amplitude, k, k_min, k_max);
+}
+
+void WaveSimulator::spawnCircularWave(
+    glm::vec2 pos, float amplitude, float k, float k_min, float k_max) {
+  float wavelength  = wavenumber_to_wavelength(k);
+  float phase_drift = 0.0f;  // 初始相位为 0
+
+  // 生成 24 个方向的波包
+  const int numDirections = 24;
+  for (int i = 0; i < numDirections; i++) {
+    float delta_angle = 2.0f * M_PI / numDirections;
+    float angle1      = delta_angle * i;
+    float angle2      = delta_angle * (i + 1);
+    float dirX1       = cos(angle1);
+    float dirZ1       = sin(angle1);
+    float dirX2       = cos(angle2);
+    float dirZ2       = sin(angle2);
+
+    glm::vec2 p1(pos.x + dirX1 * wavelength, pos.y + dirZ1 * wavelength);
+    glm::vec2 p2(pos.x + dirX2 * wavelength, pos.y + dirZ2 * wavelength);
+    glm::vec2 dir1 = glm::normalize(glm::vec2(dirX1, dirZ1));
+    glm::vec2 dir2 = glm::normalize(glm::vec2(dirX2, dirZ2));
+
+    spawnWavePackage(
+        p1, p2, pos, dir1, dir2, amplitude, phase_drift, k, k_min, k_max);
+  }
+}
+
+void WaveSimulator::spawnDirectionalCircularWave(
+    glm::vec2 pos, glm::vec2 velocity, float amplitude, float k_spread) {
+  float phase_drift = 0.0f;  // 初始相位为 0
+  glm::vec2 v_dir   = glm::normalize(velocity);
+  float v_mag       = glm::length2(velocity);
+
+  // 生成 24 个方向的波包
+  const int numDirections = 24;
+  for (int i = 0; i < numDirections; i++) {
+    float delta_angle = 2.0f * M_PI / numDirections;
+    float angle1      = delta_angle * i;
+    float angle2      = delta_angle * (i + 1);
+    float angle_mid   = delta_angle * (i + 0.5f);
+    float dirX1       = cos(angle1);
+    float dirZ1       = sin(angle1);
+    float dirX2       = cos(angle2);
+    float dirZ2       = sin(angle2);
+    glm::vec2 dir = glm::normalize(glm::vec2(cos(angle_mid), sin(angle_mid)));
+    float dot     = glm::dot(dir, v_dir);
+    float dot2    = dot * dot;                 // cos^2(theta)
+    float k       = GRAVITY / (v_mag * dot2);  // Eq. 20
+    float k_min   = k / k_spread;
+    float k_max   = k * k_spread;
+    float wavelength = wavenumber_to_wavelength(k);
+    glm::vec2 p1(pos.x + dirX1 * wavelength, pos.y + dirZ1 * wavelength);
+    glm::vec2 p2(pos.x + dirX2 * wavelength, pos.y + dirZ2 * wavelength);
+    glm::vec2 dir1 = glm::normalize(glm::vec2(dirX1, dirZ1));
+    glm::vec2 dir2 = glm::normalize(glm::vec2(dirX2, dirZ2));
+    spawnWavePackage(
+        p1, p2, pos, dir1, dir2, amplitude, phase_drift, k, k_min, k_max);
+  }
+}
+
+void WaveSimulator::spawnWavePackage(const glm::vec2 &p1, const glm::vec2 &p2,
+    const glm::vec2 &pint, const glm::vec2 &dir1, const glm::vec2 &dir2,
+    float amplitude, float phase_drift, float k, float k_min, float k_max) {
+  // 在临界 k 处二分
+  if ((k_min - DIS_SD_CRITICAL_TH) * (k_max - DIS_SD_CRITICAL_TH) < 0) {
+    float k_sub = DIS_SD_CRITICAL_TH;
+    float k1    = (k_min + k_sub) / 2;
+    float k2    = (k_sub + k_max) / 2;
+    glm::vec2 amplitudes =
+        calculateDispersiveSubdivisionAmplitudes(k, k1, k2, amplitude);
+    spawnWavePackage(p1, p2, pint, dir1, dir2, amplitudes.x, phase_drift, k_sub,
+        k_min, k_sub);
+    spawnWavePackage(p1, p2, pint, dir1, dir2, amplitudes.y, phase_drift, k_sub,
+        k_sub, k_max);
     return;
+  }
 
-  WavePacket p;
-  p.pos = glm::vec2(x, z);
-  p.dir = glm::normalize(glm::vec2(dirX, dirZ));
+  if (packets.size() < maxPackets) {
+    packets.emplace_back(
+        p1, p2, pint, dir1, dir2, amplitude, phase_drift, k, k_min, k_max);
+  } else {
+    std::cerr
+        << "[ERROR] Max wave packets reached! ERROR triggered in function "
+           "WaveSimulator::spawnWavePackage"
+        << std::endl;
+  }
+}
 
-  // 初始参数 - 可根据艺术效果调整
-  p.amplitude = 0.5f;
-  p.wavelength = 4.0f + (rand() % 200) / 100.0f; // 随机波长 [4.0, 6.0]
-  p.envelope_size = p.wavelength * 2.5f;
-  p.phase = 0.0f;
+float WaveSimulator::getDepthAt(const glm::vec2 &pos) const {
+  // TODO: 水深需要和环境对接，这里暂时先设置成一个简单的函数
+  if (pos.x > -0.2f) return 10.0f;
+  return 0.05f;
+}
 
-  // --- 物理计算 (Paper Section 3.1) ---
-  const float PI = 3.1415926f;
-  p.wavenumber = 2.0f * PI / p.wavelength; // k
+bool WaveSimulator::shouldReflectionAt(const glm::vec2 &pos_old,
+    const glm::vec2 &pos_new, glm::vec2 &pos_i, glm::vec2 &normal) const {
+  // TODO: 反射需要和环境对接，这里暂时先按照 x+y=0.5 这条直线反射
 
-  // Deep water assumption (Simplification)
-  // Dispersion relation: omega^2 = g * k
-  float omega = sqrt(GRAVITY * p.wavenumber);
+  float d_old = pos_old.x + pos_old.y - 0.5f;
+  float d_new = pos_new.x + pos_new.y - 0.5f;
 
-  // Formula (3): Cp = omega / k
-  p.speed_phase = omega / p.wavenumber;
+  if (d_old * d_new < 0.0f) {
+    // 计算交点
+    float t = d_old / (d_old - d_new);
+    pos_i   = pos_old + t * (pos_new - pos_old);
 
-  // Formula (5): Cg = d(omega)/dk
-  // For deep water gravity waves: Cg = 0.5 * Cp
-  p.speed_group = 0.5f * p.speed_phase;
+    // 计算法线
+    normal = glm::normalize(glm::vec2(1.0f, 1.0f));
 
-  packets.push_back(p);
-  // std::cout << "Spawned packet. Count: " << packets.size() << std::endl;
+    return true;
+  }
+  return false;
+}
+
+glm::vec2 reflectPoint(
+    const glm::vec2 &point, const glm::vec2 &pos_i, const glm::vec2 &normal) {
+  return point - 2.0f * glm::dot(point - pos_i, normal) * normal;
+}
+
+glm::vec2 reflectDirection(const glm::vec2 &dir, const glm::vec2 &normal) {
+  return dir - 2.0f * glm::dot(dir, normal) * normal;
+}
+
+void WaveSimulator::reflectPacketAt(
+    WavePacket &p, const glm::vec2 &pos_i, const glm::vec2 &normal) {
+  glm::vec2 p1   = reflectPoint(p.p1, pos_i, normal);
+  glm::vec2 p2   = reflectPoint(p.p2, pos_i, normal);
+  glm::vec2 pint = reflectPoint(p.pint, pos_i, normal);
+  glm::vec2 dir1 = reflectDirection(p.dir1, normal);
+  glm::vec2 dir2 = reflectDirection(p.dir2, normal);
+
+  packets.emplace_back(p1, p2, pint, dir1, dir2, p.amplitude, p.phase_drift,
+      p.k_main, p.k_min, p.k_max);
 }
 
 void WaveSimulator::update(float dt) {
+  // TODO: 波包衍射
+
   for (auto &p : packets) {
-    // 1. 粒子(能量包)随群速度移动
-    p.pos += p.dir * p.speed_group * dt;
+    glm::vec2 p_old = p.getWavefrontCenter();
+    float depth     = getDepthAt(p_old);
 
-    // 2. 更新相位: 波纹相对于包络移动的速度是 (Cp - Cg)
-    float relative_speed = p.speed_phase - p.speed_group;
-    p.phase += relative_speed * p.wavenumber * dt;
+    // 计算速度
+    glm::vec3 speeds = p.getSpeeds(depth, p.k_main);
+    float speedPhase = speeds.x;
+    float speedGroup = speeds.y;
+    float omega      = speeds.z;
 
-    // 3. 简单的振幅衰减 (Viscosity)
+    // 保存当前能量用于振幅衰减计算
+    float atn0 = glm::length(p.p1 - p.p2) * p.length;
+    float t0   = WATER_RHO_GRAVITY + WATER_SIGMA * p.k_main * p.k_main;
+
+    // 0. 计算新波长
+    p.k_main = omega / speedPhase;
+
+    // 1. 粒子(能量包)随群速度移动 (Eq. 13)
+    p.p1 += p.dir1 * speedGroup * dt;
+    p.p2 += p.dir2 * speedGroup * dt;
+
+    // 2. 更新相位 (Eq. 15)
+    float phase_delta = dt * (speedPhase - speedGroup);
+    p.phase_drift += phase_delta;
+
+    // 3. 更新波包长度（色散） (Eq. 14)
+    float speedGroupFast = p.getSpeeds(depth, p.k_max).y;
+    float speedGroupSlow = p.getSpeeds(depth, p.k_min).y;
+    p.length += std::abs(speedGroupFast - speedGroupSlow) * dt;
+
+    // 4. 振幅衰减
+    // 能量守恒衰减
+    float atn1 = glm::length(p.p1 - p.p2) * p.length;
+    float t1   = WATER_RHO_GRAVITY + WATER_SIGMA * p.k_main * p.k_main;
+    p.amplitude *= std::sqrt((atn0 * t0) / (atn1 * t1));  // Eq. 17
+
+    // 额外的振幅衰减（TODO：要严格复现论文，需要使用 Eq. 18 和 Sec. 3.4 的
+    // 算法，但是上述算法只是一种减小计算量的策略，不是真实的物理模拟。这里先暂时忽略）
     p.amplitude *= 0.9995f;
+
+    // 5. 波包反射
+    glm::vec2 pos_i, normal;
+    if (shouldReflectionAt(p_old, p.getWavefrontCenter(), pos_i, normal)) {
+      reflectPacketAt(p, pos_i, normal);
+    }
+
+    // 6. 处理波包状态转换
+    float fadeDist = FADING_DISTANCE_M * p.getWavelength();  // 3λ
+
+    if (p.type == FADINGIN) {
+      p.weight += phase_delta / fadeDist;  // 3λ 内淡入
+      if (p.weight >= 1.0f) {
+        p.weight = 1.0f;
+        p.type   = NORMAL;
+      }
+    } else if (p.type == FADINGOUT) {
+      p.weight -= phase_delta / fadeDist;  // 3λ 内淡出
+      if (p.weight <= 0.0f) {
+        p.weight = 0.0f;
+        p.type   = DELETE;
+      }
+    }
+
+    if (p.amplitude < 0.001f) {
+      p.type = DELETE;
+    }
   }
 
-  // 移除太弱的波包
-  packets.erase(
-      std::remove_if(packets.begin(), packets.end(),
-                     [](const WavePacket &p) { return p.amplitude < 0.01f; }),
+  packets.erase(std::remove_if(packets.begin(), packets.end(),
+                    [](const WavePacket &p) { return p.type == DELETE; }),
       packets.end());
+
+  // TODO：移除完全离开模拟区域的波包
+  // TODO：移除完全反射后原来的看不见的波包
+
+  // 7. 波包二分
+
+  // Sec. 4.3.1 Geometric Subdivision
+  subdivide(
+      [](const WavePacket &p) {
+        float d = glm::length(p.p1 - p.p2);
+        return (d > GEO_SD_DISTANCE_M_TH * p.getWavelength()) ||
+               (glm::dot(p.dir1, p.dir2) < GEO_SD_ANGLE_TH);
+      },
+      [](const WavePacket &pOld, WavePacket &pNew1, WavePacket &pNew2) {
+        float r = glm::length(
+            pOld.p1 - pOld.pint);  // NOTE: 这里假设了 p1 和 p2 距离 pint 相等
+        glm::vec2 dir_sub = pOld.getWavefrontDirection();
+        glm::vec2 p_sub   = pOld.pint + dir_sub * r;
+
+        pNew1.p2   = p_sub;
+        pNew2.p1   = p_sub;
+        pNew1.dir2 = dir_sub;
+        pNew2.dir1 = dir_sub;
+        pNew1.amplitude *= DIV_SQRT2;
+        pNew2.amplitude *= DIV_SQRT2;
+      });
+
+  // Sec. 4.3.2 Dispersive Subdivision
+  subdivide(
+      [](const WavePacket &p) {
+        return p.length > DIS_SD_M_TH * p.original_length;
+      },
+      [](const WavePacket &pOld, WavePacket &pNew1, WavePacket &pNew2) {
+        float k_sub  = (pOld.k_min + pOld.k_max) / 2.0f;
+        pNew1.k_max  = k_sub;
+        pNew2.k_min  = k_sub;
+        pNew1.k_main = (pNew1.k_min + pNew1.k_max) / 2;
+        pNew2.k_main = (pNew2.k_min + pNew2.k_max) / 2;
+
+        float length          = (pOld.length - pOld.original_length) / 2.0f;
+        pNew1.length          = length;
+        pNew2.length          = length;
+        pNew1.original_length = 3 * pNew1.getWavelength();
+        pNew2.original_length = 3 * pNew2.getWavelength();
+
+        glm::vec2 amplitudes = calculateDispersiveSubdivisionAmplitudes(
+            pOld.k_main, pNew1.k_main, pNew2.k_main, pOld.amplitude);
+        pNew1.amplitude = amplitudes.x;
+        pNew2.amplitude = amplitudes.y;
+      });
+}
+
+void WaveSimulator::subdivide(std::function<bool(const WavePacket &)> condition,
+    std::function<void(const WavePacket &, WavePacket &, WavePacket &)>
+        splitLogic) {
+  std::vector<size_t> indices_to_split;
+
+  // 1. Find packets to split
+  for (size_t i = 0; i < packets.size(); i++) {
+    const WavePacket &p = packets[i];
+    if (p.type != NORMAL) continue;
+    if (condition(p)) {
+      indices_to_split.push_back(i);
+    }
+  }
+
+  // 2. Perform split
+  for (auto it = indices_to_split.rbegin(); it != indices_to_split.rend();
+      ++it) {
+    size_t idx = *it;
+
+    WavePacket &pOld = packets[idx];
+    WavePacket pNew1 = pOld;
+    WavePacket pNew2 = pOld;
+
+    pOld.type    = FADINGOUT;
+    pNew1.type   = FADINGIN;
+    pNew2.type   = FADINGIN;
+    pNew1.weight = 0.0f;
+    pNew2.weight = 0.0f;
+
+    splitLogic(pOld, pNew1, pNew2);
+
+    packets.push_back(pNew1);
+    packets.push_back(pNew2);
+  }
 }
 
 void WaveSimulator::uploadUniforms(Shader &shader) {
-  shader.setInt("uPacketCount", (int)packets.size());
+  shader.setInt("uPacketCount", static_cast<int>(packets.size()));
 
-  // 注意：这里使用简单的 Uniform Array，生产环境建议用 UBO
-  for (int i = 0; i < packets.size(); i++) {
-    std::string base = "uPackets[" + std::to_string(i) + "]";
-    shader.setVec2(base + ".pos", packets[i].pos);
-    shader.setVec2(base + ".dir", packets[i].dir);
-    shader.setFloat(base + ".amplitude", packets[i].amplitude);
-    shader.setFloat(base + ".wavelength", packets[i].wavelength);
-    shader.setFloat(base + ".phase", packets[i].phase);
-    shader.setFloat(base + ".envelope_size", packets[i].envelope_size);
+  // Serialize data to std::vector<float>
+  packetData.clear();
+  packetData.reserve(
+      packets.size() * 12);  // 3 vec4s per packet * 4 floats = 12 floats
+
+  for (const auto &p : packets) {
+    // Pixel 0: p1.xy, p2.xy
+    packetData.push_back(p.p1.x);
+    packetData.push_back(p.p1.y);
+    packetData.push_back(p.p2.x);
+    packetData.push_back(p.p2.y);
+
+    // Pixel 1: dir.xy, pint.xy
+    glm::vec2 D = p.getWavefrontDirection();
+    packetData.push_back(D.x);
+    packetData.push_back(D.y);
+    packetData.push_back(p.pint.x);
+    packetData.push_back(p.pint.y);
+
+    // Pixel 2: amplitude, k, phase_drift
+    packetData.push_back(p.amplitude * p.weight);
+    packetData.push_back(p.k_main);
+    packetData.push_back(p.phase_drift);
+    packetData.push_back(0.0f);  // TODO: Unused, need to be removed
+  }
+
+  if (!packetData.empty()) {
+    // 1. Bind Buffer and upload data
+    glBindBuffer(GL_TEXTURE_BUFFER, tboID);
+    glBufferData(GL_TEXTURE_BUFFER, packetData.size() * sizeof(float),
+        packetData.data(), GL_DYNAMIC_DRAW);
+
+    // 2. Bind Texture to Buffer
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_BUFFER, tboTexID);
+    glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32F, tboID);
+
+    // 3. Set sampler uniform to unit 0
+    shader.setInt("uWavePackets", 0);
   }
 }

@@ -41,6 +41,7 @@ set(SOURCES
     src/WaterMesh.cpp
     src/Shader.cpp
     src/Camera.cpp
+    src/DebugVisualizer.cpp
 )
 
 # 生成可执行文件
