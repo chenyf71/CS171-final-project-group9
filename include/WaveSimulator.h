@@ -3,8 +3,13 @@
 #include <glm/glm.hpp>
 #include <glm/gtx/norm.hpp>
 #include <vector>
+#include <cmath>
 
 #include "Shader.h"
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
 
 const float GRAVITY               = 9.81f;    // 重力加速度
 const float WATER_RHO             = 1000.0f;  // 水的密度 kg/m^3

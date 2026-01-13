@@ -3,7 +3,6 @@
 #include <iostream>
 #include <sstream>
 
-
 Shader::Shader(const char *vertexPath, const char *fragmentPath) {
   // 1. 从文件路径中获取顶点/片段着色器
   std::string vertexCode;
@@ -23,7 +22,7 @@ Shader::Shader(const char *vertexPath, const char *fragmentPath) {
     fShaderFile.close();
     vertexCode = vShaderStream.str();
     fragmentCode = fShaderStream.str();
-  } catch (std::ifstream::failure &e) {
+  } catch (std::ifstream::failure&) {
     std::cout << "ERROR::SHADER::FILE_NOT_SUCCESFULLY_READ" << std::endl;
   }
   const char *vShaderCode = vertexCode.c_str();
@@ -54,16 +53,20 @@ Shader::Shader(const char *vertexPath, const char *fragmentPath) {
 
 void Shader::use() { glUseProgram(ID); }
 
-// ... Uniform settters 实现 (为节省篇幅，请自行补全或使用标准实现) ...
-// 简单的示例实现：
-void Shader::setFloat(const std::string &name, float value) const {
-  glUniform1f(glGetUniformLocation(ID, name.c_str()), value);
+void Shader::setBool(const std::string &name, bool value) const {
+  glUniform1i(glGetUniformLocation(ID, name.c_str()), (int)value);
 }
 void Shader::setInt(const std::string &name, int value) const {
   glUniform1i(glGetUniformLocation(ID, name.c_str()), value);
 }
+void Shader::setFloat(const std::string &name, float value) const {
+  glUniform1f(glGetUniformLocation(ID, name.c_str()), value);
+}
 void Shader::setVec2(const std::string &name, const glm::vec2 &value) const {
   glUniform2fv(glGetUniformLocation(ID, name.c_str()), 1, &value[0]);
+}
+void Shader::setVec3(const std::string &name, const glm::vec3 &value) const {
+  glUniform3fv(glGetUniformLocation(ID, name.c_str()), 1, &value[0]);
 }
 void Shader::setMat4(const std::string &name, const glm::mat4 &mat) const {
   glUniformMatrix4fv(glGetUniformLocation(ID, name.c_str()), 1, GL_FALSE,

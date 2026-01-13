@@ -43,7 +43,7 @@ void WaterMesh::setupMesh(int size, float scale) {
       indices.push_back(bottomright);
     }
   }
-  indexCount = indices.size();
+  indexCount = (int)indices.size();
 
   glGenVertexArrays(1, &VAO);
   glGenBuffers(1, &VBO);

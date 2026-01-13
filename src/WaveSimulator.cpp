@@ -90,6 +90,7 @@ void WaveSimulator::spawnDirectionalCircularWave(
   float phase_drift = 0.0f;  // 初始相位为 0
   glm::vec2 v_dir   = glm::normalize(velocity);
   float v_mag       = glm::length2(velocity);
+  if (v_mag < 0.1f) return;
 
   // 生成 24 个方向的波包
   const int numDirections = 24;
@@ -148,8 +149,7 @@ void WaveSimulator::spawnWavePackage(const glm::vec2 &p1, const glm::vec2 &p2,
 
 float WaveSimulator::getDepthAt(const glm::vec2 &pos) const {
   // TODO: 水深需要和环境对接，这里暂时先设置成一个简单的函数
-  if (pos.x > -0.2f) return 10.0f;
-  return 0.05f;
+  return 100.0f;
 }
 
 bool WaveSimulator::shouldReflectionAt(const glm::vec2 &pos_old,
@@ -234,7 +234,7 @@ void WaveSimulator::update(float dt) {
 
     // 额外的振幅衰减（TODO：要严格复现论文，需要使用 Eq. 18 和 Sec. 3.4 的
     // 算法，但是上述算法只是一种减小计算量的策略，不是真实的物理模拟。这里先暂时忽略）
-    p.amplitude *= 0.9995f;
+    p.amplitude *= 0.995f;
 
     // 5. 波包反射
     glm::vec2 pos_i, normal;
@@ -265,7 +265,19 @@ void WaveSimulator::update(float dt) {
   }
 
   packets.erase(std::remove_if(packets.begin(), packets.end(),
-                    [](const WavePacket &p) { return p.type == DELETE; }),
+                    [](const WavePacket &p) {
+                      // 如果标记为 DELETE，删除
+                      if (p.type == DELETE) return true;
+
+                      // 如果距离原点太远，强制删除
+                      if (p.p1.x > 100.0f || p.p1.y > 100.0f ||
+                          p.p2.x > 100.0f || p.p2.y > 100.0f ||
+                          p.p1.x < -100.0f || p.p1.y < -100.0f ||
+                          p.p2.x < -100.0f || p.p2.y < -100.0f)
+                        return true;
+
+                      return false;
+                    }),
       packets.end());
 
   // TODO：移除完全离开模拟区域的波包

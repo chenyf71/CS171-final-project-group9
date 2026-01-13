@@ -16,14 +16,16 @@ glm::mat4 Camera::GetViewMatrix() {
 
 void Camera::ProcessKeyboard(Camera_Movement direction, float deltaTime) {
   float velocity = MovementSpeed * deltaTime;
+  glm::vec3 horizontalFront = glm::normalize(glm::vec3(Front.x, 0.0f, Front.z));
+  glm::vec3 horizontalRight = glm::normalize(glm::vec3(Right.x, 0.0f, Right.z));
   if (direction == FORWARD)
-    Position += Front * velocity;
+    Position += horizontalFront * velocity;
   if (direction == BACKWARD)
-    Position -= Front * velocity;
+    Position -= horizontalFront * velocity;
   if (direction == LEFT)
-    Position -= Right * velocity;
+    Position -= horizontalRight * velocity;
   if (direction == RIGHT)
-    Position += Right * velocity;
+    Position += horizontalRight * velocity;
   if (direction == UP)
     Position += WorldUp * velocity;
   if (direction == DOWN)

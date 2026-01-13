@@ -3,78 +3,13 @@
 project
 ├─ 3072959.3073678.pdf
 ├─ 3197517.3201336.pdf
-├─ build
-│  ├─ .ninja_deps
-│  ├─ .ninja_log
-│  ├─ build.ninja
-│  ├─ CMakeCache.txt
-│  ├─ CMakeFiles
-│  │  ├─ 3.28.2
-│  │  │  ├─ CMakeCCompiler.cmake
-│  │  │  ├─ CMakeCXXCompiler.cmake
-│  │  │  ├─ CMakeDetermineCompilerABI_C.bin
-│  │  │  ├─ CMakeDetermineCompilerABI_CXX.bin
-│  │  │  ├─ CMakeRCCompiler.cmake
-│  │  │  ├─ CMakeSystem.cmake
-│  │  │  ├─ CompilerIdC
-│  │  │  │  ├─ a.exe
-│  │  │  │  ├─ CMakeCCompilerId.c
-│  │  │  │  └─ tmp
-│  │  │  └─ CompilerIdCXX
-│  │  │     ├─ a.exe
-│  │  │     ├─ CMakeCXXCompilerId.cpp
-│  │  │     └─ tmp
-│  │  ├─ cmake.check_cache
-│  │  ├─ CMakeConfigureLog.yaml
-│  │  ├─ CMakeScratch
-│  │  ├─ glad.dir
-│  │  │  └─ lib
-│  │  │     └─ glad
-│  │  │        └─ src
-│  │  │           └─ glad.c.obj
-│  │  ├─ pkgRedirects
-│  │  ├─ rules.ninja
-│  │  ├─ TargetDirectories.txt
-│  │  └─ WaterWavePackets.dir
-│  │     └─ src
-│  │        ├─ Shader.cpp.obj
-│  │        ├─ WaterMesh.cpp.obj
-│  │        └─ WaveSimulator.cpp.obj
-│  ├─ cmake_install.cmake
-│  ├─ compile_commands.json
-│  ├─ lib
-│  │  └─ glfw
-│  │     ├─ CMakeFiles
-│  │     ├─ cmake_install.cmake
-│  │     └─ src
-│  │        ├─ CMakeFiles
-│  │        │  └─ glfw.dir
-│  │        │     ├─ context.c.obj
-│  │        │     ├─ egl_context.c.obj
-│  │        │     ├─ init.c.obj
-│  │        │     ├─ input.c.obj
-│  │        │     ├─ monitor.c.obj
-│  │        │     ├─ osmesa_context.c.obj
-│  │        │     ├─ vulkan.c.obj
-│  │        │     ├─ wgl_context.c.obj
-│  │        │     ├─ win32_init.c.obj
-│  │        │     ├─ win32_joystick.c.obj
-│  │        │     ├─ win32_monitor.c.obj
-│  │        │     ├─ win32_thread.c.obj
-│  │        │     ├─ win32_time.c.obj
-│  │        │     ├─ win32_window.c.obj
-│  │        │     └─ window.c.obj
-│  │        ├─ cmake_install.cmake
-│  │        ├─ glfw3.pc
-│  │        ├─ glfw3Config.cmake
-│  │        ├─ glfw3ConfigVersion.cmake
-│  │        ├─ glfw_config.h
-│  │        └─ libglfw3.a
-│  └─ libglad.a
 ├─ CMakeLists.txt
 ├─ final project.pdf
 ├─ include
+│  ├─ Camera.h
 │  ├─ Shader.h
+│  ├─ Skybox.h
+│  ├─ stb_image.h
 │  ├─ WaterMesh.h
 │  └─ WaveSimulator.h
 ├─ lib
@@ -255,7 +190,6 @@ project
 │  │     ├─ triangle-vulkan.c
 │  │     └─ windows.c
 │  └─ glm
-│     ├─ .appveyor.yml
 │     ├─ .travis.yml
 │     ├─ cmake
 │     │  └─ glm
@@ -917,12 +851,24 @@ project
 │        ├─ glm.natvis
 │        └─ usertype.dat
 ├─ README.md
+├─ resources
+│  └─ skybox
+│     ├─ back.png
+│     ├─ bottom.png
+│     ├─ front.png
+│     ├─ left.png
+│     ├─ right.png
+│     └─ top.png
 ├─ shaders
+│  ├─ skybox_fs.glsl
+│  ├─ skybox_vs.glsl
 │  ├─ water_fs.glsl
 │  └─ water_vs.glsl
 └─ src
+   ├─ Camera.cpp
    ├─ main.cpp
    ├─ Shader.cpp
+   ├─ Skybox.cpp
    ├─ WaterMesh.cpp
    └─ WaveSimulator.cpp
 
