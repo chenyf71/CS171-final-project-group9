@@ -62,7 +62,7 @@ void WaveSimulator::spawnCircularWave(
 void WaveSimulator::spawnCircularWave(
     glm::vec2 pos, float amplitude, float k, float k_min, float k_max) {
   float wavelength  = wavenumber_to_wavelength(k);
-  float phase_drift = 0.0f;  // 初始相位为 0
+  float phase_drift = M_PI;  // 初始相位为 π
 
   // 生成 24 个方向的波包
   const int numDirections = 24;
@@ -87,10 +87,10 @@ void WaveSimulator::spawnCircularWave(
 
 void WaveSimulator::spawnDirectionalCircularWave(
     glm::vec2 pos, glm::vec2 velocity, float amplitude, float k_spread) {
-  float phase_drift = 0.0f;  // 初始相位为 0
+  float phase_drift = M_PI;  // 初始相位为 π
   glm::vec2 v_dir   = glm::normalize(velocity);
   float v_mag       = glm::length2(velocity);
-  if (v_mag < 0.1f) return;
+  if (v_mag < 0.01f) return;
 
   // 生成 24 个方向的波包
   const int numDirections = 24;
