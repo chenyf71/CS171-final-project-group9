@@ -202,7 +202,8 @@ glm::vec2 WaveSimulator::getDepthGradientAt(const glm::vec2 &pos) const {
 bool WaveSimulator::shouldReflectionAt(const glm::vec2 &pos_old,
     const glm::vec2 &pos_new, glm::vec2 &pos_i, glm::vec2 &normal) const {
   // TODO
-  return false;
+  return ::Environment::segmentIntersectsObstacle(
+      pos_old, pos_new, pos_i, normal);
 }
 
 glm::vec2 reflectPoint(

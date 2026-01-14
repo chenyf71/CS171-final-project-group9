@@ -1,6 +1,7 @@
 #include "Environment.h"
 
 #include <algorithm>
+#include <glm/gtc/matrix_transform.hpp>
 
 namespace Environment {
 
@@ -28,7 +29,14 @@ float getDepthAt(const glm::vec2 &pos) {
 
 bool segmentIntersectsObstacle(const glm::vec2 &a, const glm::vec2 &b,
     glm::vec2 &out_ip, glm::vec2 &out_normal) {
-  return false;  // TODO
+  bool hit = false;
+  const glm::vec3 p0(a.x, 0.0f, a.y);
+  const glm::vec3 p1(b.x, 0.0f, b.y);
+  // TODO: 你需要实现这个函数，检测线段 p0-p1 是否与任意障碍物模型相交
+  // 如果相交，设置 out_ip 为世界坐标系下的交点位置，out_normal
+  // 为世界坐标系下的交点处的法线方向，然后返回 true；否则返回 false
+
+  return hit;
 }
 
 }  // namespace Environment
