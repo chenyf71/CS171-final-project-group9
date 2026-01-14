@@ -185,6 +185,18 @@ float WaveSimulator::getDepthAt(const glm::vec2 &pos) const {
   return ::Environment::getDepthAt(pos);
 }
 
+glm::vec2 WaveSimulator::getDepthGradientAt(const glm::vec2 &pos) const {
+  // 差分法计算梯度
+  const float delta = 0.01f;  // 1 cm
+  float depth_x1    = getDepthAt(glm::vec2(pos.x + delta, pos.y));
+  float depth_x0    = getDepthAt(glm::vec2(pos.x - delta, pos.y));
+  float depth_y1    = getDepthAt(glm::vec2(pos.x, pos.y + delta));
+  float depth_y0    = getDepthAt(glm::vec2(pos.x, pos.y - delta));
+  float grad_x      = (depth_x1 - depth_x0) / (2 * delta);
+  float grad_y      = (depth_y1 - depth_y0) / (2 * delta);
+  return glm::vec2(grad_x, grad_y);
+}
+
 bool WaveSimulator::shouldReflectionAt(const glm::vec2 &pos_old,
     const glm::vec2 &pos_new, glm::vec2 &pos_i, glm::vec2 &normal) const {
   // Query environment for intersection with obstacles; returns true if
@@ -270,6 +282,31 @@ void WaveSimulator::update(float dt) {
     float k_scale = p.k_main / k_old;
     p.k_min *= k_scale;
     p.k_max *= k_scale;
+    // 更新波包方向
+    // Snell 定律折射
+    glm::vec2 gradient = getDepthGradientAt(p.getWavefrontCenter());
+    if (glm::dot(gradient, gradient) > 1e-8f) {
+      glm::vec2 normal = glm::normalize(gradient);
+      float eta        = k_old / p.k_main;
+
+      auto compute_refracted_dir = [&](glm::vec2 dir, glm::vec2 n, float eta) {
+        if (glm::dot(n, dir) > 0.0f) n = -n;
+        glm::vec2 result = glm::refract(dir, n, eta);
+        if (glm::length(result) < 0.001f) return dir;
+        return glm::normalize(result);
+      };
+
+      p.dir1 = compute_refracted_dir(p.dir1, normal, eta);
+      p.dir2 = compute_refracted_dir(p.dir2, normal, eta);
+
+      // 重新计算 pint (射线交点)
+      float det = p.dir1.x * p.dir2.y - p.dir1.y * p.dir2.x;
+      if (std::abs(det) > 1e-5f) {
+        glm::vec2 d = p.p2 - p.p1;
+        float t     = (d.x * p.dir2.y - d.y * p.dir2.x) / det;
+        p.pint      = p.p1 + p.dir1 * t;
+      }
+    }
 
     // 额外的振幅衰减（TODO：要严格复现论文，需要使用 Eq. 18 和 Sec. 3.4 的
     // 算法，但是上述算法只是一种减小计算量的策略，不是真实的物理模拟。这里先暂时忽略）
@@ -337,8 +374,9 @@ void WaveSimulator::update(float dt) {
                (glm::dot(p.dir1, p.dir2) < GEO_SD_ANGLE_TH);
       },
       [](const WavePacket &pOld, WavePacket &pNew1, WavePacket &pNew2) {
-        float r = glm::length(
-            pOld.p1 - pOld.pint);  // NOTE: 这里假设了 p1 和 p2 距离 pint 相等
+        float r = (glm::length(pOld.p1 - pOld.pint) +
+                      glm::length(pOld.p2 - pOld.pint)) /
+                  2;
         glm::vec2 dir_sub = pOld.getWavefrontDirection();
         glm::vec2 p_sub   = pOld.pint + dir_sub * r;
 

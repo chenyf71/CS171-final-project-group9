@@ -1,9 +1,9 @@
 #pragma once
+#include <cmath>
 #include <functional>
 #include <glm/glm.hpp>
 #include <glm/gtx/norm.hpp>
 #include <vector>
-#include <cmath>
 
 #include "Shader.h"
 
@@ -79,6 +79,9 @@ public:
 
   // 获取当前位置水深
   float getDepthAt(const glm::vec2 &pos) const;
+
+  // 获取当前位置水深的梯度
+  glm::vec2 getDepthGradientAt(const glm::vec2 &pos) const;
 
   // 获取当前波包是否需要反射
   bool shouldReflectionAt(const glm::vec2 &pos_old, const glm::vec2 &pos_new,
