@@ -1,9 +1,9 @@
 #pragma once
+#include <cmath>
 #include <functional>
 #include <glm/glm.hpp>
 #include <glm/gtx/norm.hpp>
 #include <vector>
-#include <cmath>
 
 #include "Shader.h"
 
@@ -100,8 +100,11 @@ public:
       glm::vec2 pos, float amplitude, float k, float k_min, float k_max);
 
   // 生成一个物体划过水面导致带初始速度的圆形波浪
-  void spawnDirectionalCircularWave(
-      glm::vec2 pos, glm::vec2 velocity, float amplitude, float k_spread = 1.5f);
+  void spawnDirectionalCircularWave(glm::vec2 pos, glm::vec2 velocity,
+      float amplitude, float k_spread = 1.5f);
+
+  void spawnDirectionalRandomWave(glm::vec2 pos, glm::vec2 velocity,
+      float amplitude, float k_spread = 1.5f);
 
   // 每帧物理更新
   void update(float dt);

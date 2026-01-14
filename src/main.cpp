@@ -196,8 +196,8 @@ void processInput(
 
     if (wasSpacePressed) {
       glm::vec2 velocity = (spawnPos - lastSpawnPos) / deltaTime;
-      sim.spawnDirectionalCircularWave(spawnPos, velocity,
-          std::min(0.03f / glm::length2(velocity), 0.02f), 1.05f);
+      sim.spawnDirectionalRandomWave(spawnPos, velocity,
+          std::min(0.6f / glm::length2(velocity), 0.4f), 1.05f);
     }
 
     lastSpawnPos    = spawnPos;
