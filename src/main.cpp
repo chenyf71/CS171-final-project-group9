@@ -303,20 +303,18 @@ int main() {
     if (boatModelLoaded) boatModel.position = boatPos;
   }
 
-  // 注册环境：添加一块浅水滩和一块大石头障碍
+  // 注册环境：添加一块大石头障碍
   {
-    // shallow region (beach) near +x side
-    Environment::ShallowRegion beach;
-    beach.min   = glm::vec2(8.0f, -6.0f);
-    beach.max   = glm::vec2(16.0f, 6.0f);
-    beach.depth = 0.5f;  // shallow (half meter)
-    Environment::addShallowRegion(beach);
+    // // TODO: REMOVE ALL CODES RELATED TO SHALLOW REGIONS
+    // // shallow region (beach) near +x side
+    // Environment::ShallowRegion beach;
+    // beach.min   = glm::vec2(8.0f, -6.0f);
+    // beach.max   = glm::vec2(16.0f, 6.0f);
+    // beach.depth = 0.5f;  // shallow (half meter)
+    // Environment::addShallowRegion(beach);
 
-    // big rock obstacle (circle)
-    Environment::Obstacle rock;
-    rock.center = glm::vec2(-5.0f, 2.0f);
-    rock.radius = 3.5f;
-    Environment::addObstacle(rock);
+    // big rock obstacle
+    Environment::addObstacle(rockModel);
   }
 
   // 4. 渲染循环
@@ -386,21 +384,13 @@ int main() {
       glBindVertexArray(0);
     }
 
-    // draw rock obstacle (prefer loaded model)
-    {
+    // draw rock obstacle
+    if (rockModelLoaded) {
       glm::vec2 center(-5.0f, 2.0f);
-      float radius        = 3.5f;
-      glm::mat4 modelRock = glm::translate(
-          glm::mat4(1.0f), glm::vec3(center.x, radius * -0.2f, center.y));
-      modelRock = glm::scale(modelRock, glm::vec3(radius * 2.0f));
-      if (rockModelLoaded) {
-        rockModel.draw(boatShader, modelRock);
-      } else {
-        boatShader.setMat4("model", modelRock);
-        glBindVertexArray(rockVAO);
-        glDrawElements(GL_TRIANGLES, 36, GL_UNSIGNED_INT, 0);
-        glBindVertexArray(0);
-      }
+      float radius       = 3.5f;
+      rockModel.position = glm::vec3(center.x, radius * -0.2f, center.y);
+      rockModel.setScale(radius * 2.0f);
+      rockModel.draw(boatShader);
     }
 
     // draw boat: update position along a simple circular path and spawn waves
@@ -477,11 +467,10 @@ int main() {
       boatShader.setMat4("model", modelScaled);  // 注意用 modelScaled
 
       if (boatModelLoaded) {
-        boatModel.draw(boatShader, modelScaled);
-      } else {
-        glBindVertexArray(boatVAO);
-        glDrawElements(GL_TRIANGLES, 36, GL_UNSIGNED_INT, 0);
-        glBindVertexArray(0);
+        boatModel.position = g_boatPos;
+        boatModel.rotation = glm::vec3(0.0f, currentBoatAngle, 0.0f);
+        boatModel.setScale(scale);
+        boatModel.draw(boatShader);
       }
 
       // 更新 prevPos 供下一帧使用

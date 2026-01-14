@@ -16,7 +16,7 @@ public:
   // load OBJ, return true if ok
   bool loadFromFile(const std::string &path);
 
-  void draw(Shader &shader, const glm::mat4 &model);
+  void draw(Shader &shader);
 
   // scale and transform helpers
   void setScale(float s) { scale = s; }

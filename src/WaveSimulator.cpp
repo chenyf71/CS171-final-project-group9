@@ -8,11 +8,11 @@
 
 const float DIV_SQRT2 = 1.0f / std::sqrt(2.0f);
 
-const float FADING_DISTANCE_M = 3.0f;  // 用于淡入淡出效果的距离，不能为0
+const float FADING_DISTANCE_M    = 3.0f;  // 用于淡入淡出效果的距离，不能为0
 const float GEO_SD_DISTANCE_M_TH = 3.0f;  // 用于几何二分的距离倍率阈值
-const float GEO_SD_ANGLE_TH = cos(M_PI / 10);  // 用于几何二分的角度阈值
-const float DIS_SD_M_TH        = 1.3f;    // 用于色散二分的倍率阈值
-const float DIS_SD_CRITICAL_TH = 143.0f;  // 用于色散二分的临界阈值
+const float GEO_SD_ANGLE_TH      = cos(M_PI / 10);  // 用于几何二分的角度阈值
+const float DIS_SD_M_TH          = 1.3f;            // 用于色散二分的倍率阈值
+const float DIS_SD_CRITICAL_TH   = 143.0f;          // 用于色散二分的临界阈值
 
 float wavelength_to_wavenumber(float wavelength) {
   return (2.0f * M_PI) / wavelength;
@@ -199,12 +199,8 @@ glm::vec2 WaveSimulator::getDepthGradientAt(const glm::vec2 &pos) const {
 
 bool WaveSimulator::shouldReflectionAt(const glm::vec2 &pos_old,
     const glm::vec2 &pos_new, glm::vec2 &pos_i, glm::vec2 &normal) const {
-  // Query environment for intersection with obstacles; returns true if
-  // the wavefront segment intersects any registered obstacle. This does not
-  // perform the reflection itself (that remains in reflectPacketAt), but
-  // provides the intersection point and surface normal for reflection.
-  return ::Environment::segmentIntersectsObstacle(
-      pos_old, pos_new, pos_i, normal);
+  // TODO
+  return false;
 }
 
 glm::vec2 reflectPoint(
@@ -429,7 +425,7 @@ void WaveSimulator::subdivide(std::function<bool(const WavePacket &)> condition,
 
   // 2. Perform split
   for (auto it = indices_to_split.rbegin(); it != indices_to_split.rend();
-       ++it) {
+      ++it) {
     size_t idx = *it;
 
     WavePacket &pOld = packets[idx];
