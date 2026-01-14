@@ -29,6 +29,8 @@ float lastX     = SCR_WIDTH / 2.0f;
 float lastY     = SCR_HEIGHT / 2.0f;
 bool firstMouse = true;
 
+glm::vec3 g_boatPos(0.0f, 0.0f, 0.0f);
+
 // 时间系统
 float deltaTime = 0.0f;
 float lastFrame = 0.0f;
@@ -259,27 +261,24 @@ int main() {
   // Range: x in [8, 16], z in [-6, 6]
   unsigned int shallowVAO = 0, shallowVBO = 0, shallowEBO = 0;
   {
-      float x1 = -50.0f, x2 = 50.0f;
-      float z1 = -50.0f, z2 = 50.0f;
-      // y = 0.1x - 5
-      float y1 = 0.1f * x1 - 4.0f;
-      float y2 = 0.1f * x2 - 4.0f;
+    float x1 = -50.0f, x2 = 50.0f;
+    float z1 = -50.0f, z2 = 50.0f;
+    // y = 0.1x - 5
+    float y1 = 0.1f * x1 - 4.0f;
+    float y2 = 0.1f * x2 - 4.0f;
 
-      float beachVerts[] = {
-          // positions      // colors (sand)
-          x1, y1, z1,       0.94f, 0.86f, 0.67f,
-          x2, y2, z1,       0.94f, 0.86f, 0.67f,
-          x2, y2, z2,       0.94f, 0.86f, 0.67f,
-          x1, y1, z2,       0.94f, 0.86f, 0.67f
-      };
-      unsigned int beachInds[] = {0, 1, 2, 2, 3, 0};
+    float beachVerts[]       = {// positions      // colors (sand)
+        x1, y1, z1, 0.94f, 0.86f, 0.67f, x2, y2, z1, 0.94f, 0.86f, 0.67f, x2,
+        y2, z2, 0.94f, 0.86f, 0.67f, x1, y1, z2, 0.94f, 0.86f, 0.67f};
+    unsigned int beachInds[] = {0, 1, 2, 2, 3, 0};
 
     glGenVertexArrays(1, &shallowVAO);
     glGenBuffers(1, &shallowVBO);
     glGenBuffers(1, &shallowEBO);
     glBindVertexArray(shallowVAO);
     glBindBuffer(GL_ARRAY_BUFFER, shallowVBO);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(beachVerts), beachVerts, GL_STATIC_DRAW);
+    glBufferData(
+        GL_ARRAY_BUFFER, sizeof(beachVerts), beachVerts, GL_STATIC_DRAW);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, shallowEBO);
     glBufferData(
         GL_ELEMENT_ARRAY_BUFFER, sizeof(beachInds), beachInds, GL_STATIC_DRAW);
@@ -304,20 +303,18 @@ int main() {
     if (boatModelLoaded) boatModel.position = boatPos;
   }
 
-  // 注册环境：添加一块浅水滩和一块大石头障碍
+  // 注册环境：添加一块大石头障碍
   {
-    // shallow region (beach) near +x side
-    Environment::ShallowRegion beach;
-    beach.min   = glm::vec2(8.0f, -6.0f);
-    beach.max   = glm::vec2(16.0f, 6.0f);
-    beach.depth = 0.5f;  // shallow (half meter)
-    Environment::addShallowRegion(beach);
+    // // TODO: REMOVE ALL CODES RELATED TO SHALLOW REGIONS
+    // // shallow region (beach) near +x side
+    // Environment::ShallowRegion beach;
+    // beach.min   = glm::vec2(8.0f, -6.0f);
+    // beach.max   = glm::vec2(16.0f, 6.0f);
+    // beach.depth = 0.5f;  // shallow (half meter)
+    // Environment::addShallowRegion(beach);
 
-    // big rock obstacle (circle)
-    Environment::Obstacle rock;
-    rock.center = glm::vec2(-5.0f, 2.0f);
-    rock.radius = 3.5f;
-    Environment::addObstacle(rock);
+    // big rock obstacle
+    Environment::addObstacle(rockModel);
   }
 
   // 4. 渲染循环
@@ -387,70 +384,97 @@ int main() {
       glBindVertexArray(0);
     }
 
-    // draw rock obstacle (prefer loaded model)
-    {
+    // draw rock obstacle
+    if (rockModelLoaded) {
       glm::vec2 center(-5.0f, 2.0f);
-      float radius        = 3.5f;
-      glm::mat4 modelRock = glm::translate(
-          glm::mat4(1.0f), glm::vec3(center.x, radius * 0.5f, center.y));
-      modelRock = glm::scale(modelRock, glm::vec3(radius * 2.0f));
-      if (rockModelLoaded) {
-        rockModel.draw(boatShader, modelRock);
-      } else {
-        boatShader.setMat4("model", modelRock);
-        glBindVertexArray(rockVAO);
-        glDrawElements(GL_TRIANGLES, 36, GL_UNSIGNED_INT, 0);
-        glBindVertexArray(0);
-      }
+      float radius       = 3.5f;
+      rockModel.position = glm::vec3(center.x, radius * -0.2f, center.y);
+      rockModel.setScale(radius * 2.0f);
+      rockModel.draw(boatShader);
     }
 
     // draw boat: update position along a simple circular path and spawn waves
     {
-      // move boat along circular path in xz plane
-      float t     = currentFrame;
-      boatPrevPos = boatPos;
-      boatPos.x   = boatPathRadius * cos(t * 0.2f);
-      boatPos.z   = boatPathRadius * sin(t * 0.2f);
+      // 1. 计算圆周运动位置
+      // 使用全局变量 g_boatPos，这样渲染时位置才会变
+      float t = currentFrame;
 
-      // compute velocity in xz
-      boatVelocity =
-          (boatPos - boatPrevPos) / (deltaTime > 0.0f ? deltaTime : 1.0f);
+      // 记录上一帧位置 (用于算速度)
+      // 注意：这里必须记录更新前的 g_boatPos
+      static glm::vec3 prevPos = g_boatPos;
 
-      // spawn directional random waves every frame if moving
+      // 更新水平位置 (绕圈圈)
+      g_boatPos.x = boatPathRadius * cos(t * 0.2f);
+      g_boatPos.z = boatPathRadius * sin(t * 0.2f);
+
+      // 2. 计算速度 (当前 - 上一帧)
+      glm::vec3 boatVelocity =
+          (g_boatPos - prevPos) / (deltaTime > 0.0f ? deltaTime : 1.0f);
+
+      // 3. ★★★ 队友原本的水波生成逻辑 (完全保留) ★★★
       float velLen2 =
           boatVelocity.x * boatVelocity.x + boatVelocity.z * boatVelocity.z;
-      glm::vec2 curXZ(boatPos.x, boatPos.z);
+      glm::vec2 curXZ(g_boatPos.x, g_boatPos.z);
 
       if (velLen2 > 0.001f) {
         glm::vec2 vel2(boatVelocity.x, boatVelocity.z);
         float speed = glm::length(vel2);
-        float amp   = 0.01f + 0.02f * glm::clamp(speed / 6.0f, 0.0f,
-                                          1.0f);  // scale amplitude with speed
+
+        // 队友的振幅公式
+        float amp = 0.01f + 0.02f * glm::clamp(speed / 6.0f, 0.0f, 1.0f);
+
+        // 生成波浪
         waveSim.spawnDirectionalRandomWave(curXZ, vel2, amp);
       }
 
-      // get water height at boat position and set model y
-      float h = waveSim.getDepthAt(glm::vec2(boatPos.x, boatPos.z));
+      // 4. ★★★ 浮力修复 ★★★
+      // 让船浮在水面上 (不飞天)
+      float h = waveSim.getWaveHeightAt(glm::vec2(g_boatPos.x, g_boatPos.z));
+      g_boatPos.y = h;
 
-      glm::mat4 modelBoat =
-          glm::translate(glm::mat4(1.0f), glm::vec3(boatPos.x, h, boatPos.z));
+      // 5. 渲染模型
+      glm::mat4 modelBoat = glm::mat4(1.0f);
+
+      // 位移 (使用更新后的 g_boatPos)
+      modelBoat = glm::translate(modelBoat, g_boatPos);
+
+      // 旋转 (让船头朝向速度方向)
+      // 只有速度足够大时才更新朝向，防止静止时乱转
+      static float currentBoatAngle = 3.14159f;
+      if (velLen2 > 0.01f) {
+        float targetAngle = atan2(boatVelocity.x, boatVelocity.z);
+        // 你的模型可能需要修正方向，通常 +PI 是对的
+        targetAngle += 3.14159f;
+
+        // 简单插值让旋转平滑
+        float rotSpeed = 2.0f * deltaTime;
+        float diff     = targetAngle - currentBoatAngle;
+        if (diff > 3.14159f) currentBoatAngle += 6.28318f;
+        if (diff < -3.14159f) currentBoatAngle -= 6.28318f;
+        currentBoatAngle += (targetAngle - currentBoatAngle) * rotSpeed;
+      }
+      modelBoat =
+          glm::rotate(modelBoat, currentBoatAngle, glm::vec3(0.0f, 1.0f, 0.0f));
+
+      // 缩放
+      float scale =
+          boatModelLoaded ? 1.0f : 1.0f;  // 如果导入的模型太小，改这里
+      glm::mat4 modelScaled = glm::scale(modelBoat, glm::vec3(scale));
 
       boatShader.use();
       boatShader.setMat4("projection", projection);
       boatShader.setMat4("view", view);
-      boatShader.setMat4("model", modelBoat);
+      boatShader.setMat4("model", modelScaled);  // 注意用 modelScaled
 
       if (boatModelLoaded) {
-        boatModel.position = glm::vec3(boatPos.x, h, boatPos.z);
-        // scale and orient the model so it's visible in the scene
-        glm::mat4 modelScaled =
-            modelBoat * glm::scale(glm::mat4(1.0f), glm::vec3(2.5f));
-        boatModel.draw(boatShader, modelScaled);
-      } else {
-        glBindVertexArray(boatVAO);
-        glDrawElements(GL_TRIANGLES, 36, GL_UNSIGNED_INT, 0);
-        glBindVertexArray(0);
+        boatModel.position = g_boatPos;
+        boatModel.rotation = glm::vec3(0.0f, currentBoatAngle, 0.0f);
+        boatModel.setScale(scale);
+        boatModel.draw(boatShader);
       }
+
+      // 更新 prevPos 供下一帧使用
+      prevPos = g_boatPos;
     }
 
     debugVis.draw(waveSim, projection, view, glm::mat4(1.0f));
@@ -582,9 +606,10 @@ void mouse_button_callback(
   glm::mat4 view = camera->GetViewMatrix();
 
   glm::vec3 origin, dir;
-  // Since we use GLFW_CURSOR_DISABLED (FPS camera), we raycast from the screen center
-  screenPosToWorldRay((float)width / 2.0f, (float)height / 2.0f, width,
-      height, view, projection, origin, dir);
+  // Since we use GLFW_CURSOR_DISABLED (FPS camera), we raycast from the screen
+  // center
+  screenPosToWorldRay((float)width / 2.0f, (float)height / 2.0f, width, height,
+      view, projection, origin, dir);
 
   // intersect with water plane y = 0
   const float planeY = 0.0f;

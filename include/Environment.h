@@ -2,6 +2,7 @@
 #include <glm/glm.hpp>
 #include <vector>
 
+#include "Model.h"
 namespace Environment {
 
 struct Obstacle {
@@ -16,8 +17,8 @@ struct ShallowRegion {
 };
 
 // registration
-void addObstacle(const Obstacle &o);
-void addShallowRegion(const ShallowRegion &r);
+void addObstacle(const Model &o);
+void addShallowRegion(const ShallowRegion &r);  // TODO: REMOVE
 
 // queries
 float getDepthAt(const glm::vec2 &pos);  // returns positive depth (meters)

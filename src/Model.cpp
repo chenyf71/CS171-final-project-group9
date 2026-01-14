@@ -98,9 +98,12 @@ bool Model::loadFromFile(const std::string &path) {
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
-void Model::draw(Shader &shader, const glm::mat4 &model) {
+void Model::draw(Shader &shader) {
   if (!VAO) return;
   shader.use();
+  glm::mat4 model = glm::translate(glm::mat4(1.0f), position);
+  model           = glm::rotate(model, rotation.y, glm::vec3(0.0f, 1.0f, 0.0f));
+  model           = glm::scale(model, glm::vec3(scale));
   shader.setMat4("model", model);
   glBindVertexArray(VAO);
   glDrawElements(GL_TRIANGLES, (GLsizei)indexCount, GL_UNSIGNED_INT, 0);
