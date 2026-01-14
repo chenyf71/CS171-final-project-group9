@@ -313,8 +313,8 @@ int main() {
     // beach.depth = 0.5f;  // shallow (half meter)
     // Environment::addShallowRegion(beach);
 
-    // big rock obstacle
-    Environment::addObstacle(rockModel);
+    // big rock obstacle (register pointer so Environment sees live transforms)
+    Environment::addObstacle(&rockModel);
   }
 
   // 4. 渲染循环

@@ -16,8 +16,8 @@ struct ShallowRegion {
   float depth;    // water depth in this region
 };
 
-// registration
-void addObstacle(const Model &o);
+// registration (store pointer to always use the latest transform)
+void addObstacle(const Model *o);
 void addShallowRegion(const ShallowRegion &r);  // TODO: REMOVE
 
 // queries
