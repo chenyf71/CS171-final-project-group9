@@ -29,8 +29,6 @@ float lastX     = SCR_WIDTH / 2.0f;
 float lastY     = SCR_HEIGHT / 2.0f;
 bool firstMouse = true;
 
-glm::vec3 g_boatPos(0.0f, 0.0f, 0.0f);
-
 // 时间系统
 float deltaTime = 0.0f;
 float lastFrame = 0.0f;
@@ -94,6 +92,8 @@ int main() {
 
   // 3. 资源初始化
   Shader waterShader("shaders/water_vs.glsl", "shaders/water_fs.glsl");
+  Shader simpleShader("shaders/simple_vs.glsl", "shaders/simple_fs.glsl");
+  Shader debugShader("shaders/debug_vs.glsl", "shaders/debug_fs.glsl");
   WaterMesh waterMesh(500, 0.2f);
 
   // 物理引擎
@@ -118,14 +118,19 @@ int main() {
   waterShader.use();
   waterShader.setInt("skybox", 0);
   waterShader.setInt("normalMap", 1);
-  // uWavePackets (TBO) 默认为 2
 
-  // boat shader (used for model or cube fallback)
-  Shader boatShader("shaders/debug_vs.glsl", "shaders/debug_fs.glsl");
-  // Try load boat model (complete scheme). If load fails, fallback to cube
-  // below.
+  // load boat and rock models
   Model boatModel;
-  bool boatModelLoaded = boatModel.loadFromFile("resources/models/boat.obj");
+  bool boatModelLoaded = boatModel.loadFromFile("resources/models/boat/boat.obj");
+  if (boatModelLoaded) {
+    boatModel.loadTexture("resources/textures/colormap.png");
+  }
+  
+  Model rockModel;
+  bool rockModelLoaded = rockModel.loadFromFile("resources/models/rock/rock.obj");
+  if (rockModelLoaded) {
+    rockModel.loadTexture("resources/textures/rock.png"); 
+  }
 
   // Boat simulation state
   glm::vec3 boatPos(0.0f, 0.0f, 0.0f);
@@ -138,124 +143,8 @@ int main() {
   glm::vec2 lastSpawnPosBoat(boatPos.x, boatPos.z);
   float spawnInterval = 0.6f;  // world units between successive spawns
 
-  // Fallback: if model not loaded, create simple cube VAO
   unsigned int boatVAO = 0, boatVBO = 0, boatEBO = 0;
-  if (!boatModelLoaded) {
-    // cube vertices (position xyz, color rgb)
-    float verts[] = {
-        // positions         // colors
-        -0.5f, 0.0f, -0.5f, 0.8f, 0.2f, 0.1f,  // 0
-        0.5f, 0.0f, -0.5f, 0.8f, 0.2f, 0.1f,   // 1
-        0.5f, 0.0f, 0.5f, 0.8f, 0.2f, 0.1f,    // 2
-        -0.5f, 0.0f, 0.5f, 0.8f, 0.2f, 0.1f,   // 3
-        -0.5f, 1.0f, -0.5f, 0.8f, 0.2f, 0.1f,  // 4
-        0.5f, 1.0f, -0.5f, 0.8f, 0.2f, 0.1f,   // 5
-        0.5f, 1.0f, 0.5f, 0.8f, 0.2f, 0.1f,    // 6
-        -0.5f, 1.0f, 0.5f, 0.8f, 0.2f, 0.1f    // 7
-    };
-    unsigned int inds[] = {
-        0, 1, 2, 2, 3, 0,  // bottom
-        4, 5, 6, 6, 7, 4,  // top
-        0, 1, 5, 5, 4, 0,  // front
-        1, 2, 6, 6, 5, 1,  // right
-        2, 3, 7, 7, 6, 2,  // back
-        3, 0, 4, 4, 7, 3   // left
-    };
-    glGenVertexArrays(1, &boatVAO);
-    glGenBuffers(1, &boatVBO);
-    glGenBuffers(1, &boatEBO);
-    glBindVertexArray(boatVAO);
-    glBindBuffer(GL_ARRAY_BUFFER, boatVBO);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(verts), verts, GL_STATIC_DRAW);
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, boatEBO);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(inds), inds, GL_STATIC_DRAW);
-    glEnableVertexAttribArray(0);
-    glVertexAttribPointer(
-        0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void *)0);
-    glEnableVertexAttribArray(1);
-    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float),
-        (void *)(3 * sizeof(float)));
-    glBindVertexArray(0);
-  }
-
-  // Create a cube VAO for rock rendering (unit cube centered at origin)
   unsigned int rockVAO = 0, rockVBO = 0, rockEBO = 0;
-  {
-    float cubeVerts[] = {
-        // positions         // colors (brown)
-        -0.5f,
-        -0.5f,
-        -0.5f,
-        0.45f,
-        0.36f,
-        0.30f,
-        0.5f,
-        -0.5f,
-        -0.5f,
-        0.45f,
-        0.36f,
-        0.30f,
-        0.5f,
-        0.5f,
-        -0.5f,
-        0.45f,
-        0.36f,
-        0.30f,
-        -0.5f,
-        0.5f,
-        -0.5f,
-        0.45f,
-        0.36f,
-        0.30f,
-        -0.5f,
-        -0.5f,
-        0.5f,
-        0.45f,
-        0.36f,
-        0.30f,
-        0.5f,
-        -0.5f,
-        0.5f,
-        0.45f,
-        0.36f,
-        0.30f,
-        0.5f,
-        0.5f,
-        0.5f,
-        0.45f,
-        0.36f,
-        0.30f,
-        -0.5f,
-        0.5f,
-        0.5f,
-        0.45f,
-        0.36f,
-        0.30f,
-    };
-    unsigned int cubeInds[] = {0, 1, 2, 2, 3, 0, 4, 5, 6, 6, 7, 4, 0, 1, 5, 5,
-        4, 0, 1, 2, 6, 6, 5, 1, 2, 3, 7, 7, 6, 2, 3, 0, 4, 4, 7, 3};
-    glGenVertexArrays(1, &rockVAO);
-    glGenBuffers(1, &rockVBO);
-    glGenBuffers(1, &rockEBO);
-    glBindVertexArray(rockVAO);
-    glBindBuffer(GL_ARRAY_BUFFER, rockVBO);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(cubeVerts), cubeVerts, GL_STATIC_DRAW);
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, rockEBO);
-    glBufferData(
-        GL_ELEMENT_ARRAY_BUFFER, sizeof(cubeInds), cubeInds, GL_STATIC_DRAW);
-    glEnableVertexAttribArray(0);
-    glVertexAttribPointer(
-        0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void *)0);
-    glEnableVertexAttribArray(1);
-    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float),
-        (void *)(3 * sizeof(float)));
-    glBindVertexArray(0);
-  }
-
-  // Try load rock model from resources (fallback to cube if not found)
-  Model rockModel;
-  bool rockModelLoaded =
-      rockModel.loadFromFile("resources/models/rock/rock.obj");
 
   // Create a mesh for the beach object (plane y=0.1x-5)
   // Range: x in [8, 16], z in [-6, 6]
@@ -313,7 +202,6 @@ int main() {
     // beach.depth = 0.5f;  // shallow (half meter)
     // Environment::addShallowRegion(beach);
 
-    // big rock obstacle (register pointer so Environment sees live transforms)
     Environment::addObstacle(&rockModel);
   }
 
@@ -370,111 +258,83 @@ int main() {
 
     // draw shallow region (beach) overlay slightly above water to avoid
     // z-fighting
-    boatShader.use();
-    boatShader.setMat4("projection", projection);
-    boatShader.setMat4("view", view);
+    debugShader.use();
+    debugShader.setMat4("projection", projection);
+    debugShader.setMat4("view", view);
     // For each shallow region in Environment, draw the beach object
     // The VAO already contains world coordinates for the beach:
     // x in [8, 16], z in [-6, 6], y = 0.1x - 5
     {
       glm::mat4 modelShallow = glm::mat4(1.0f);
-      boatShader.setMat4("model", modelShallow);
+      debugShader.setMat4("model", modelShallow);
       glBindVertexArray(shallowVAO);
       glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
       glBindVertexArray(0);
     }
 
-    // draw rock obstacle
     if (rockModelLoaded) {
       glm::vec2 center(-5.0f, 2.0f);
       float radius       = 3.5f;
       rockModel.position = glm::vec3(center.x, radius * -0.2f, center.y);
       rockModel.setScale(radius * 2.0f);
-      rockModel.draw(boatShader);
+      simpleShader.use();
+      simpleShader.setMat4("projection", projection);
+      simpleShader.setMat4("view", view);
+      simpleShader.setVec3("viewPos", camera->Position);
+      rockModel.draw(simpleShader);
     }
 
     // draw boat: update position along a simple circular path and spawn waves
     {
-      // 1. 计算圆周运动位置
-      // 使用全局变量 g_boatPos，这样渲染时位置才会变
       float t = currentFrame;
+      static glm::vec3 prevPos = boatPos;
 
-      // 记录上一帧位置 (用于算速度)
-      // 注意：这里必须记录更新前的 g_boatPos
-      static glm::vec3 prevPos = g_boatPos;
+      boatPos.x = boatPathRadius * cos(t * 0.2f);
+      boatPos.z = boatPathRadius * sin(t * 0.2f);
 
-      // 更新水平位置 (绕圈圈)
-      g_boatPos.x = boatPathRadius * cos(t * 0.2f);
-      g_boatPos.z = boatPathRadius * sin(t * 0.2f);
-
-      // 2. 计算速度 (当前 - 上一帧)
       glm::vec3 boatVelocity =
-          (g_boatPos - prevPos) / (deltaTime > 0.0f ? deltaTime : 1.0f);
-
-      // 3. ★★★ 队友原本的水波生成逻辑 (完全保留) ★★★
+          (boatPos - prevPos) / (deltaTime > 0.0f ? deltaTime : 1.0f);
+      
       float velLen2 =
           boatVelocity.x * boatVelocity.x + boatVelocity.z * boatVelocity.z;
-      glm::vec2 curXZ(g_boatPos.x, g_boatPos.z);
+      glm::vec2 curXZ(boatPos.x, boatPos.z);
 
       if (velLen2 > 0.001f) {
         glm::vec2 vel2(boatVelocity.x, boatVelocity.z);
         float speed = glm::length(vel2);
-
-        // 队友的振幅公式
         float amp = 0.01f + 0.02f * glm::clamp(speed / 6.0f, 0.0f, 1.0f);
 
-        // 生成波浪
         waveSim.spawnDirectionalRandomWave(curXZ, vel2, amp);
       }
 
-      // 4. ★★★ 浮力修复 ★★★
-      // 让船浮在水面上 (不飞天)
-      float h = waveSim.getWaveHeightAt(glm::vec2(g_boatPos.x, g_boatPos.z));
-      g_boatPos.y = h;
+      float h = waveSim.getWaveHeightAt(glm::vec2(boatPos.x, boatPos.z));
+      boatPos.y = h;
 
-      // 5. 渲染模型
       glm::mat4 modelBoat = glm::mat4(1.0f);
-
-      // 位移 (使用更新后的 g_boatPos)
-      modelBoat = glm::translate(modelBoat, g_boatPos);
-
-      // 旋转 (让船头朝向速度方向)
-      // 只有速度足够大时才更新朝向，防止静止时乱转
-      static float currentBoatAngle = 3.14159f;
+      modelBoat = glm::translate(modelBoat, boatPos);
+      static float currentBoatAngle = M_PI;
       if (velLen2 > 0.01f) {
         float targetAngle = atan2(boatVelocity.x, boatVelocity.z);
-        // 你的模型可能需要修正方向，通常 +PI 是对的
-        targetAngle += 3.14159f;
-
-        // 简单插值让旋转平滑
+        targetAngle += M_PI;
         float rotSpeed = 2.0f * deltaTime;
         float diff     = targetAngle - currentBoatAngle;
-        if (diff > 3.14159f) currentBoatAngle += 6.28318f;
-        if (diff < -3.14159f) currentBoatAngle -= 6.28318f;
+        if (diff > M_PI) currentBoatAngle += 2 * M_PI;
+        if (diff < -M_PI) currentBoatAngle -= 2 * M_PI;
         currentBoatAngle += (targetAngle - currentBoatAngle) * rotSpeed;
       }
       modelBoat =
           glm::rotate(modelBoat, currentBoatAngle, glm::vec3(0.0f, 1.0f, 0.0f));
 
-      // 缩放
-      float scale =
-          boatModelLoaded ? 1.0f : 1.0f;  // 如果导入的模型太小，改这里
-      glm::mat4 modelScaled = glm::scale(modelBoat, glm::vec3(scale));
+      simpleShader.use();
+      simpleShader.setMat4("projection", projection);
+      simpleShader.setMat4("view", view);
+      simpleShader.setMat4("model", modelBoat);
 
-      boatShader.use();
-      boatShader.setMat4("projection", projection);
-      boatShader.setMat4("view", view);
-      boatShader.setMat4("model", modelScaled);  // 注意用 modelScaled
-
-      if (boatModelLoaded) {
-        boatModel.position = g_boatPos;
-        boatModel.rotation = glm::vec3(0.0f, currentBoatAngle, 0.0f);
-        boatModel.setScale(scale);
-        boatModel.draw(boatShader);
-      }
-
-      // 更新 prevPos 供下一帧使用
-      prevPos = g_boatPos;
+      boatModel.position = boatPos;
+      boatModel.rotation = glm::vec3(0.0f, currentBoatAngle, 0.0f);
+      boatModel.draw(simpleShader);
+      
+      prevPos = boatPos;
     }
 
     debugVis.draw(waveSim, projection, view, glm::mat4(1.0f));

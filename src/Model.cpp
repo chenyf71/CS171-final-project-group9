@@ -9,6 +9,7 @@ Model::~Model() {
   if (VAO) glDeleteVertexArrays(1, &VAO);
   if (VBO) glDeleteBuffers(1, &VBO);
   if (EBO) glDeleteBuffers(1, &EBO);
+  if (diffuseTexture) delete diffuseTexture;
 }
 
 bool Model::loadFromFile(const std::string &path) {
@@ -87,6 +88,11 @@ bool Model::loadFromFile(const std::string &path) {
   return true;
 }
 
+void Model::loadTexture(const std::string& path) {
+    if (diffuseTexture) delete diffuseTexture;
+    diffuseTexture = new Texture(path);
+}
+
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
@@ -102,7 +108,15 @@ void Model::draw(Shader &shader) {
   shader.use();
   glm::mat4 model = getModelMatrix();
   shader.setMat4("model", model);
+  if (diffuseTexture) {
+    glActiveTexture(GL_TEXTURE3); 
+    diffuseTexture->bind(3); 
+    shader.setInt("texture_diffuse", 3);
+  }
   glBindVertexArray(VAO);
   glDrawElements(GL_TRIANGLES, (GLsizei)indexCount, GL_UNSIGNED_INT, 0);
   glBindVertexArray(0);
+  
+  glActiveTexture(GL_TEXTURE3);
+  glBindTexture(GL_TEXTURE_2D, 0);
 }
