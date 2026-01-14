@@ -433,30 +433,17 @@ int main() {
       boatVelocity =
           (boatPos - boatPrevPos) / (deltaTime > 0.0f ? deltaTime : 1.0f);
 
-      // spawn directional waves based on travel distance (frame-rate
-      // independent)
+      // spawn directional random waves every frame if moving
       float velLen2 =
           boatVelocity.x * boatVelocity.x + boatVelocity.z * boatVelocity.z;
       glm::vec2 curXZ(boatPos.x, boatPos.z);
-      float distSinceLast = glm::length(curXZ - lastSpawnPosBoat);
-      if (velLen2 > 0.001f && distSinceLast >= spawnInterval) {
-        glm::vec2 vel2(boatVelocity.x, boatVelocity.z);
-        float speed    = glm::length(vel2);
-        float amp      = 0.01f + 0.02f * glm::clamp(speed / 6.0f, 0.0f,
-                                             1.0f);  // scale amplitude with speed
-        float k_spread = 1.5f;
-        waveSim.spawnDirectionalCircularWave(curXZ, vel2, amp, k_spread);
 
-        // advance lastSpawnPosBoat forward by spawnInterval steps to avoid
-        // multiple spawns for large jumps
-        glm::vec2 dir = glm::normalize(curXZ - lastSpawnPosBoat);
-        if (!std::isnan(dir.x) && !std::isnan(dir.y)) {
-          while (glm::length(curXZ - lastSpawnPosBoat) >= spawnInterval) {
-            lastSpawnPosBoat += dir * spawnInterval;
-          }
-        } else {
-          lastSpawnPosBoat = curXZ;
-        }
+      if (velLen2 > 0.001f) {
+        glm::vec2 vel2(boatVelocity.x, boatVelocity.z);
+        float speed = glm::length(vel2);
+        float amp   = 0.01f + 0.02f * glm::clamp(speed / 6.0f, 0.0f,
+                                          1.0f);  // scale amplitude with speed
+        waveSim.spawnDirectionalRandomWave(curXZ, vel2, amp);
       }
 
       // get water height at boat position and set model y
