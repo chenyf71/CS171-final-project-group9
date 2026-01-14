@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "Shader.h"
+#include "Texture.h"
 
 class Model {
 public:
@@ -15,6 +16,8 @@ public:
 
   // load OBJ, return true if ok
   bool loadFromFile(const std::string &path);
+
+  void loadTexture(const std::string& path);
 
   void draw(Shader &shader);
 
@@ -37,6 +40,8 @@ public:
 private:
   std::vector<Vertex> vertices;
   std::vector<unsigned int> indices;
+
+  Texture* diffuseTexture = nullptr;
 
   unsigned int VAO = 0, VBO = 0, EBO = 0;
   size_t indexCount = 0;

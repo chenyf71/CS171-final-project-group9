@@ -5,7 +5,7 @@
 Texture::Texture(const std::string &path)
     : textureID(0), width(0), height(0), nrChannels(0) {
   glGenTextures(1, &textureID);
-
+  stbi_set_flip_vertically_on_load(true); 
   unsigned char *data =
       stbi_load(path.c_str(), &width, &height, &nrChannels, 0);
   if (data) {
