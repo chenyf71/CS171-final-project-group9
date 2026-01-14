@@ -17,7 +17,13 @@ const float WATER_SIGMA           = 0.0728f;  // 水的表面张力 N/m
 const float WATER_SIGMA_RHO_RATIO = WATER_SIGMA / WATER_RHO;
 const float WATER_RHO_GRAVITY     = GRAVITY * WATER_RHO;
 
-enum WavePacketType { NORMAL = 0, FADINGIN = 1, FADINGOUT = 2, DELETE = 3 };
+enum WavePacketType {
+  NORMAL          = 0,
+  FADINGIN        = 1,
+  FADINGOUT       = 2,
+  DELETE          = 3,
+  REFLECTED_GHOST = 4,
+};
 
 // 论文核心数据结构
 class WavePacket {
@@ -63,6 +69,7 @@ public:
   float original_length;
   WavePacketType type = NORMAL;
   float weight        = 1.0f;  // 用于计算叠加时的权重
+  float reflected_distance = 0.0f;  // 反射距离累计（用于淡入淡出计算）
 
   float getWavelength() const { return (2.0f * M_PI) / k_main; }
   glm::vec3 getSpeeds(const float h, const float k) const;
@@ -93,8 +100,8 @@ public:
 
   // 处理衍射逻辑
   void diffractPacketAt(WavePacket &p, const glm::vec2 &pos_old,
-      const glm::vec2 &pos_new, const glm::vec2 &pos_i,
-      const glm::vec2 &normal, const glm::vec2 &p_old, const glm::vec2 &p_new);
+      const glm::vec2 &pos_new, const glm::vec2 &pos_i, const glm::vec2 &normal,
+      const glm::vec2 &p_old, const glm::vec2 &p_new);
 
   // 生成一个波包
   void spawnWavePackage(const glm::vec2 &p1, const glm::vec2 &p2,

@@ -228,6 +228,9 @@ void WaveSimulator::reflectPacketAt(
 
   packets.emplace_back(p1, p2, pint, dir1, dir2, p.amplitude, p.phase_drift,
       p.k_main, p.k_min, p.k_max);
+
+  p.type               = REFLECTED_GHOST;
+  p.reflected_distance = 0.0f;
 }
 
 void WaveSimulator::diffractPacketAt(WavePacket &p, const glm::vec2 &pos_old,
@@ -382,6 +385,13 @@ void WaveSimulator::update(float dt) {
       }
     }
 
+    if (p.type == REFLECTED_GHOST) {
+      p.reflected_distance += glm::length(p_new - p_old);
+      if (p.reflected_distance >= fadeDist) {
+        p.type = DELETE;
+      }
+    }
+
     if (p.amplitude < 0.0001f) {
       p.type = DELETE;
     }
@@ -402,9 +412,6 @@ void WaveSimulator::update(float dt) {
                       return false;
                     }),
       packets.end());
-
-  // TODO：移除完全离开模拟区域的波包
-  // TODO：移除完全反射后原来的看不见的波包
 
   // 8. 波包二分
 
