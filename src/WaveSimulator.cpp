@@ -13,6 +13,8 @@ const float GEO_SD_DISTANCE_M_TH = 3.0f;  // 用于几何二分的距离倍率�
 const float GEO_SD_ANGLE_TH      = cos(M_PI / 10);  // 用于几何二分的角度阈值
 const float DIS_SD_M_TH          = 1.3f;            // 用于色散二分的倍率阈值
 const float DIS_SD_CRITICAL_TH   = 143.0f;          // 用于色散二分的临界阈值
+const float DIF_ANGLE_TH =
+    cos(M_PI * 82.0f / 180.0f);  // 用于衍射判断的角度阈值（82度）
 
 float wavelength_to_wavenumber(float wavelength) {
   return (2.0f * M_PI) / wavelength;
@@ -228,9 +230,40 @@ void WaveSimulator::reflectPacketAt(
       p.k_main, p.k_min, p.k_max);
 }
 
-void WaveSimulator::update(float dt) {
-  // TODO: 波包衍射
+void WaveSimulator::diffractPacketAt(WavePacket &p, const glm::vec2 &pos_old,
+    const glm::vec2 &pos_new, const glm::vec2 &pos_i, const glm::vec2 &normal,
+    const glm::vec2 &p_old, const glm::vec2 &p_new) {
+  // 衍射处理：波包吸附在物体表面移动
+  glm::vec2 dir_in  = glm::normalize(p_new - p_old);
+  glm::vec2 tangent = glm::vec2(-normal.y, normal.x);
+  if (glm::dot(tangent, dir_in) < 0) tangent = -tangent;
 
+  // 计算旋转 (从 dir_in 到 tangent)
+  float c = glm::dot(dir_in, tangent);
+  float s = dir_in.x * tangent.y - dir_in.y * tangent.x;
+
+  auto rotate = [&](glm::vec2 v) {
+    return glm::vec2(v.x * c - v.y * s, v.x * s + v.y * c);
+  };
+
+  p.dir1 = glm::normalize(rotate(p.dir1));
+  p.dir2 = glm::normalize(rotate(p.dir2));
+
+  // 修正位置
+  float remDist =
+      std::max(0.0f, glm::distance(p_old, p_new) - glm::distance(p_old, pos_i));
+  glm::vec2 newCenter = pos_i + tangent * remDist + normal * 0.1f;
+  glm::vec2 shift     = newCenter - p_new;
+
+  // 更新 pint (相对于波包中心的相对位置进行旋转)
+  glm::vec2 relPint = p.pint - p_new;
+  p.pint            = newCenter + rotate(relPint);
+
+  p.p1 += shift;
+  p.p2 += shift;
+}
+
+void WaveSimulator::update(float dt) {
   for (auto &p : packets) {
     glm::vec2 p_old = p.getWavefrontCenter();
     float depth     = getDepthAt(p_old);
@@ -265,7 +298,8 @@ void WaveSimulator::update(float dt) {
     p.amplitude *= std::sqrt((atn0 * t0) / (atn1 * t1));  // Eq. 17
 
     // 5. 波包折射
-    float depth_new          = getDepthAt(p.getWavefrontCenter());
+    glm::vec2 p_new          = p.getWavefrontCenter();
+    float depth_new          = getDepthAt(p_new);
     float k_old              = p.k_main;
     const int max_iterations = 10;
     for (int iter = 0; iter < max_iterations; iter++) {
@@ -284,7 +318,7 @@ void WaveSimulator::update(float dt) {
     p.k_max *= k_scale;
     // 更新波包方向
     // Snell 定律折射
-    glm::vec2 gradient = getDepthGradientAt(p.getWavefrontCenter());
+    glm::vec2 gradient = getDepthGradientAt(p_new);
     if (glm::dot(gradient, gradient) > 1e-8f) {
       glm::vec2 normal = glm::normalize(gradient);
       float eta        = k_old / p.k_main;
@@ -317,10 +351,18 @@ void WaveSimulator::update(float dt) {
     // 振幅不应超过水深
     if (p.amplitude * 2 > depth_new) p.amplitude = depth_new / 2.0f;
 
-    // 6. 波包反射
+    // 6. 角度非常大的波包进行反射处理，否则衍射
     glm::vec2 pos_i, normal;
-    if (shouldReflectionAt(p_old, p.getWavefrontCenter(), pos_i, normal)) {
-      reflectPacketAt(p, pos_i, normal);
+    if (shouldReflectionAt(p_old, p_new, pos_i, normal)) {
+      glm::vec2 dir_in = glm::normalize(p_new - p_old);
+      float cos_theta  = std::abs(glm::dot(dir_in, normal));
+      if (cos_theta < DIF_ANGLE_TH) {
+        // 衍射处理
+        diffractPacketAt(p, p_old, p_new, pos_i, normal, p_old, p_new);
+      } else {
+        // 反射处理
+        reflectPacketAt(p, pos_i, normal);
+      }
     }
 
     // 7. 处理波包状态转换

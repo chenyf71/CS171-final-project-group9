@@ -91,6 +91,11 @@ public:
   void reflectPacketAt(
       WavePacket &packet, const glm::vec2 &pos_i, const glm::vec2 &normal);
 
+  // 处理衍射逻辑
+  void diffractPacketAt(WavePacket &p, const glm::vec2 &pos_old,
+      const glm::vec2 &pos_new, const glm::vec2 &pos_i,
+      const glm::vec2 &normal, const glm::vec2 &p_old, const glm::vec2 &p_new);
+
   // 生成一个波包
   void spawnWavePackage(const glm::vec2 &p1, const glm::vec2 &p2,
       const glm::vec2 &pint, const glm::vec2 &dir1, const glm::vec2 &dir2,
