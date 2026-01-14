@@ -1,4 +1,5 @@
 #include "WaveSimulator.h"
+#include "Environment.h"
 
 #include <algorithm>
 #include <cmath>
@@ -148,28 +149,17 @@ void WaveSimulator::spawnWavePackage(const glm::vec2 &p1, const glm::vec2 &p2,
 }
 
 float WaveSimulator::getDepthAt(const glm::vec2 &pos) const {
-  // TODO: 水深需要和环境对接，这里暂时先设置成一个简单的函数
-  return 100.0f;
+  // Delegate to environment module (bathymetry). Default depth if not configured.
+  return ::Environment::getDepthAt(pos);
 }
 
 bool WaveSimulator::shouldReflectionAt(const glm::vec2 &pos_old,
     const glm::vec2 &pos_new, glm::vec2 &pos_i, glm::vec2 &normal) const {
-  // TODO: 反射需要和环境对接，这里暂时先按照 x+y=0.5 这条直线反射
-
-  float d_old = pos_old.x + pos_old.y - 0.5f;
-  float d_new = pos_new.x + pos_new.y - 0.5f;
-
-  if (d_old * d_new < 0.0f) {
-    // 计算交点
-    float t = d_old / (d_old - d_new);
-    pos_i   = pos_old + t * (pos_new - pos_old);
-
-    // 计算法线
-    normal = glm::normalize(glm::vec2(1.0f, 1.0f));
-
-    return true;
-  }
-  return false;
+  // Query environment for intersection with obstacles; returns true if
+  // the wavefront segment intersects any registered obstacle. This does not
+  // perform the reflection itself (that remains in reflectPacketAt), but
+  // provides the intersection point and surface normal for reflection.
+  return ::Environment::segmentIntersectsObstacle(pos_old, pos_new, pos_i, normal);
 }
 
 glm::vec2 reflectPoint(
