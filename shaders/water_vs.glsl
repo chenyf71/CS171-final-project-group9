@@ -9,6 +9,8 @@ uniform int uPacketCount;
 uniform samplerBuffer uWavePackets;
 
 const float PI = 3.14159265359;
+const float PI_2 = 6.28318530718;
+const float INV_12_PI = 0.0265258238; // 1 / (12 * PI)
 
 out float Height;
 out vec3 Normal;
@@ -19,55 +21,69 @@ vec3 calculateWaveHeightAndGradient(vec2 samplePos) {
     vec2 totalGrad = vec2(0.0);
 
     for(int i = 0; i < uPacketCount; i++) {
-        int baseIndex = i * 3;
+        int baseIndex = i * 2;
         vec4 data0 = texelFetch(uWavePackets, baseIndex + 0);
         vec4 data1 = texelFetch(uWavePackets, baseIndex + 1);
-        vec4 data2 = texelFetch(uWavePackets, baseIndex + 2);
 
-        vec2 p1 = data0.xy;
-        vec2 p2 = data0.zw;
-        vec2 dir = data1.xy;
-        vec2 pint = data1.zw;
-        float amplitude = data2.x;
-        float k = data2.y;
-        float phase_drift = data2.z;
+        vec2 pint = data0.xy;
+        vec2 dir = data0.zw;
+        float amplitude = data1.x;
+        float k = data1.y;
+        float phase_drift = data1.z;
+        float dist_travel_min = data1.w;
 
-        float wavelength = (2.0 * PI) / k;
-        float dist_travel_max = length((p1 + p2) * 0.5 - pint);
-        float dist_travel_min = dist_travel_max - 3.0 * wavelength;
+        // Optimization: Precompute inverse wavelengths derived from k
+        // inv_wavelength_6 = 1 / (6 * wavelength) = k / (12 * PI)
+        float inv_wavelength_6 = k * INV_12_PI;
+        float inv_wavelength_3 = inv_wavelength_6 * 2.0;
+
         vec2 diff = samplePos - pint;
         float dist_travel = length(diff);
 
-        float u = (dist_travel - dist_travel_min) / (dist_travel_max - dist_travel_min);
+        float u = (dist_travel - dist_travel_min) * inv_wavelength_3;
         if(u < 0.0 || u > 1.0)
             continue;
 
-        vec2 l_center = normalize(dir);
-        float dist_tangential = diff.x * l_center.y - diff.y * l_center.x;
-        float v = (dist_tangential + 3.0 * wavelength) / (6.0 * wavelength);
+        float dist_tangential = diff.x * dir.y - diff.y * dir.x;
+        float v = dist_tangential * inv_wavelength_6 + 0.5;
         if(v < 0.0 || v > 1.0)
             continue;
 
-        float phi_viz = ((1.0 - cos(2.0 * PI * u)) * (1.0 - cos(2.0 * PI * v))) / 4.0;
+        float angle_u = PI_2 * u;
+        float angle_v = PI_2 * v;
+
+        float su = sin(angle_u);
+        float cu = cos(angle_u);
+        float sv = sin(angle_v);
+        float cv = cos(angle_v);
+
+        float term_u = 1.0 - cu;
+        float term_v = 1.0 - cv;
+
+        // phi_viz = (term_u * term_v) / 4.0
+        float phi_viz = 0.25 * term_u * term_v;
+
         float phase = k * (dist_travel - phase_drift);
-        float cosWave = cos(phase);
+        float s_phase = sin(phase);
+        float c_phase = cos(phase);
 
         // 累加高度
-        totalHeight += amplitude * phi_viz * cosWave;
+        totalHeight += amplitude * phi_viz * c_phase;
 
         // 计算梯度
+        float dphi_du = 0.5 * PI * su * term_v;
+        float dphi_dv = 0.5 * PI * term_u * sv;
+
         vec2 grad_dist_travel = diff / dist_travel;
-        vec2 grad_u = grad_dist_travel / (dist_travel_max - dist_travel_min);
-        vec2 grad_dist_tangential = vec2(l_center.y, -l_center.x);
-        vec2 grad_v = grad_dist_tangential / (6.0 * wavelength);
+        vec2 grad_u = grad_dist_travel * inv_wavelength_3;
 
-        float dphi_du = 0.25 * 2.0 * PI * sin(2.0 * PI * u) * (1.0 - cos(2.0 * PI * v));
-        float dphi_dv = 0.25 * (1.0 - cos(2.0 * PI * u)) * 2.0 * PI * sin(2.0 * PI * v);
+        vec2 grad_dist_tangential = vec2(dir.y, -dir.x);
+        vec2 grad_v = grad_dist_tangential * inv_wavelength_6;
+
         vec2 grad_phi_viz = dphi_du * grad_u + dphi_dv * grad_v;
-
         vec2 grad_phase = k * grad_dist_travel;
 
-        totalGrad += amplitude * (grad_phi_viz * cosWave - phi_viz * sin(phase) * grad_phase);
+        totalGrad += amplitude * (grad_phi_viz * c_phase - phi_viz * s_phase * grad_phase);
     }
 
     return vec3(totalGrad, totalHeight);

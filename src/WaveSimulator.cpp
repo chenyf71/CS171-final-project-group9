@@ -403,27 +403,26 @@ void WaveSimulator::uploadUniforms(Shader &shader) {
   // Serialize data to std::vector<float>
   packetData.clear();
   packetData.reserve(
-      packets.size() * 12);  // 3 vec4s per packet * 4 floats = 12 floats
+      packets.size() * 8);  // 2 vec4s per packet * 4 floats = 8 floats
 
   for (const auto &p : packets) {
-    // Pixel 0: p1.xy, p2.xy
-    packetData.push_back(p.p1.x);
-    packetData.push_back(p.p1.y);
-    packetData.push_back(p.p2.x);
-    packetData.push_back(p.p2.y);
-
-    // Pixel 1: dir.xy, pint.xy
-    glm::vec2 D = p.getWavefrontDirection();
-    packetData.push_back(D.x);
-    packetData.push_back(D.y);
+    // Pixel 0: pint.xy, dir.xy
     packetData.push_back(p.pint.x);
     packetData.push_back(p.pint.y);
 
-    // Pixel 2: amplitude, k, phase_drift
+    glm::vec2 D = p.getWavefrontDirection();
+    packetData.push_back(D.x);
+    packetData.push_back(D.y);
+
+    // Pixel 1: amplitude, k, phase_drift, dist_travel_min
     packetData.push_back(p.amplitude * p.weight);
     packetData.push_back(p.k_main);
     packetData.push_back(p.phase_drift);
-    packetData.push_back(0.0f);  // TODO: Unused, need to be removed
+
+    float dist_travel_max = glm::length(p.getWavefrontCenter() - p.pint);
+    float wavelength      = p.getWavelength();
+    float dist_travel_min = dist_travel_max - 3.0f * wavelength;
+    packetData.push_back(dist_travel_min);
   }
 
   if (!packetData.empty()) {
