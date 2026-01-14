@@ -573,9 +573,7 @@ void mouse_button_callback(
   WaveSimulator *sim = static_cast<WaveSimulator *>(ptr);
 
   // get cursor and framebuffer size
-  double mx, my;
   int width, height;
-  glfwGetCursorPos(window, &mx, &my);
   glfwGetFramebufferSize(window, &width, &height);
 
   // build matrices
@@ -584,7 +582,8 @@ void mouse_button_callback(
   glm::mat4 view = camera->GetViewMatrix();
 
   glm::vec3 origin, dir;
-  screenPosToWorldRay(static_cast<float>(mx), static_cast<float>(my), width,
+  // Since we use GLFW_CURSOR_DISABLED (FPS camera), we raycast from the screen center
+  screenPosToWorldRay((float)width / 2.0f, (float)height / 2.0f, width,
       height, view, projection, origin, dir);
 
   // intersect with water plane y = 0
