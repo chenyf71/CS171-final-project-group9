@@ -274,9 +274,11 @@ void WaveSimulator::update(float dt) {
     // 额外的振幅衰减（TODO：要严格复现论文，需要使用 Eq. 18 和 Sec. 3.4 的
     // 算法，但是上述算法只是一种减小计算量的策略，不是真实的物理模拟。这里先暂时忽略）
     p.amplitude *= 0.995f;
-    if (p.amplitude > depth_new) {
-      p.amplitude = depth_new;  // 振幅不应超过水深
-    }
+    // 振幅非常大，水深非常小时，衰减更快
+    p.amplitude *=
+        1.0f - std::exp(-depth_new / (p.amplitude + 0.0001f)) * 0.05f;
+    // 振幅不应超过水深
+    if (p.amplitude * 2 > depth_new) p.amplitude = depth_new / 2.0f;
 
     // 6. 波包反射
     glm::vec2 pos_i, normal;

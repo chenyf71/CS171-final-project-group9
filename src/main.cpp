@@ -255,46 +255,34 @@ int main() {
   bool rockModelLoaded =
       rockModel.loadFromFile("resources/models/rock/rock.obj");
 
-  // Create a quad VAO for shallow region visualization (XZ plane, unit quad)
+  // Create a mesh for the beach object (plane y=0.1x-5)
+  // Range: x in [8, 16], z in [-6, 6]
   unsigned int shallowVAO = 0, shallowVBO = 0, shallowEBO = 0;
   {
-    float quadVerts[] = {
-        // x,z positions (we'll use y=0 in model matrix), colors (sand)
-        0.0f,
-        0.0f,
-        0.0f,
-        0.94f,
-        0.86f,
-        0.67f,
-        1.0f,
-        0.0f,
-        0.0f,
-        0.94f,
-        0.86f,
-        0.67f,
-        1.0f,
-        0.0f,
-        1.0f,
-        0.94f,
-        0.86f,
-        0.67f,
-        0.0f,
-        0.0f,
-        1.0f,
-        0.94f,
-        0.86f,
-        0.67f,
-    };
-    unsigned int quadInds[] = {0, 1, 2, 2, 3, 0};
+      float x1 = -50.0f, x2 = 50.0f;
+      float z1 = -50.0f, z2 = 50.0f;
+      // y = 0.1x - 5
+      float y1 = 0.1f * x1 - 4.0f;
+      float y2 = 0.1f * x2 - 4.0f;
+
+      float beachVerts[] = {
+          // positions      // colors (sand)
+          x1, y1, z1,       0.94f, 0.86f, 0.67f,
+          x2, y2, z1,       0.94f, 0.86f, 0.67f,
+          x2, y2, z2,       0.94f, 0.86f, 0.67f,
+          x1, y1, z2,       0.94f, 0.86f, 0.67f
+      };
+      unsigned int beachInds[] = {0, 1, 2, 2, 3, 0};
+
     glGenVertexArrays(1, &shallowVAO);
     glGenBuffers(1, &shallowVBO);
     glGenBuffers(1, &shallowEBO);
     glBindVertexArray(shallowVAO);
     glBindBuffer(GL_ARRAY_BUFFER, shallowVBO);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(quadVerts), quadVerts, GL_STATIC_DRAW);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(beachVerts), beachVerts, GL_STATIC_DRAW);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, shallowEBO);
     glBufferData(
-        GL_ELEMENT_ARRAY_BUFFER, sizeof(quadInds), quadInds, GL_STATIC_DRAW);
+        GL_ELEMENT_ARRAY_BUFFER, sizeof(beachInds), beachInds, GL_STATIC_DRAW);
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(
         0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void *)0);
@@ -388,16 +376,11 @@ int main() {
     boatShader.use();
     boatShader.setMat4("projection", projection);
     boatShader.setMat4("view", view);
-    // For each shallow region in Environment, draw quad
+    // For each shallow region in Environment, draw the beach object
+    // The VAO already contains world coordinates for the beach:
+    // x in [8, 16], z in [-6, 6], y = 0.1x - 5
     {
-      // We know we added one beach at min=(8,-6), max=(16,6)
-      glm::vec2 minP(8.0f, -6.0f);
-      glm::vec2 maxP(16.0f, 6.0f);
-      float width = maxP.x - minP.x;
-      float depth = maxP.y - minP.y;
-      glm::mat4 modelShallow =
-          glm::translate(glm::mat4(1.0f), glm::vec3(minP.x, 0.01f, minP.y));
-      modelShallow = glm::scale(modelShallow, glm::vec3(width, 1.0f, depth));
+      glm::mat4 modelShallow = glm::mat4(1.0f);
       boatShader.setMat4("model", modelShallow);
       glBindVertexArray(shallowVAO);
       glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
