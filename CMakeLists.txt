@@ -70,7 +70,7 @@ endif()
 # ==========================================
 # 6. 后处理：复制 Shader
 # ==========================================
-add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+add_custom_target(CopyResources ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory
     ${CMAKE_SOURCE_DIR}/shaders
     ${CMAKE_BINARY_DIR}/shaders

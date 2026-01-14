@@ -433,11 +433,11 @@ void WaveSimulator::uploadUniforms(Shader &shader) {
         packetData.data(), GL_DYNAMIC_DRAW);
 
     // 2. Bind Texture to Buffer
-    glActiveTexture(GL_TEXTURE0);
+    glActiveTexture(GL_TEXTURE2);
     glBindTexture(GL_TEXTURE_BUFFER, tboTexID);
     glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32F, tboID);
 
-    // 3. Set sampler uniform to unit 0
-    shader.setInt("uWavePackets", 0);
+    // 3. Set sampler uniform to unit 2
+    shader.setInt("uWavePackets", 2);
   }
 }
