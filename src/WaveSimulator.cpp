@@ -282,7 +282,7 @@ void WaveSimulator::update(float dt) {
       }
     }
 
-    if (p.amplitude < 0.001f) {
+    if (p.amplitude < 0.0001f) {
       p.type = DELETE;
     }
   }

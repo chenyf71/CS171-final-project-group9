@@ -613,8 +613,8 @@ void mouse_button_callback(
 
   // spawn a circular wave at hit.x, hit.z
   glm::vec2 spawnPos(hit.x, hit.z);
-  float amplitude = 0.02f;
-  float k         = 1.5f;
+  float amplitude = 0.04f;
+  float k         = 8.0f;
   float k_spread  = 1.5f;
   sim->spawnCircularWave(spawnPos, amplitude, k, k_spread);
 }
