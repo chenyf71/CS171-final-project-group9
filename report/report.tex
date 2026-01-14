@@ -1,0 +1,55 @@
+\documentclass[acmtog]{acmart}
+\usepackage{graphicx}
+\usepackage{subfigure}
+\usepackage{natbib}
+
+% Title portion
+\title{Final Project Report: Water Wave Packets Simulation and Rendering}
+\author{Group 9}
+
+% Document starts
+\begin{document}
+\maketitle
+
+This report describes the design and implementation of an interactive water wave simulation and rendering system based on wave packets. The system includes wave-packet physics simulation, mesh-based vertex-displacement rendering, interactive wave spawning, and basic environment coupling (shallow regions and obstacles).
+
+\section{Introduction}
+
+Real-time water wave simulation requires balancing physical plausibility with performance. In this project we adopt a wave-packet representation for local wavefronts, combined with approximate group-velocity updates and energy-conserving amplitude adjustments. Rendering is performed by accumulating vertex displacements in the vertex shader from the wave packets, yielding visually convincing waves at real-time frame rates.
+
+\section{Implementation Details}
+
+\subsection{Architecture}
+The codebase is organized into the following main modules:
+\begin{itemize}
+  \item `WaveSimulator`: manages wave packets, spawning, updating, and uploading packet data to the GPU;
+  \item `WaterMesh`: generates the water surface mesh and performs vertex displacement in the vertex shader;
+  \item `Model`: a small OBJ loader for loading models such as the boat and rocks;
+  \item `Environment`: scene queries for shallow regions and circular obstacles;
+  \item `DebugVisualizer`: debug drawing of wave packets and collision points.
+\end{itemize}
+
+\subsection{Wave-packet Simulation}
+Each wave packet stores wavefront endpoints, main wavenumber, amplitude, and weight. The update pipeline includes: query local depth and compute group velocity, move wavefront endpoints, update phase and length, apply amplitude attenuation, and optionally subdivide packets. The simulator uses a fixed timestep (15 Hz) to reduce CPU spikes. Spawn APIs `spawnCircularWave` and `spawnDirectionalCircularWave` are provided for interaction and objects.
+
+\subsection{Rendering}
+The vertex shader reads wave packet data from a texture buffer object (TBO) and accumulates displacement contributions to compute vertex height and normal. Environment mapping and normal maps enhance visual realism.
+
+\subsection{Interaction and Environment}
+Mouse clicks spawn small circular waves at ray-plane intersections. The boat follows a circular path and spawns directional waves based on travel distance. The `Environment` module provides shallow rectangular regions and circular obstacles; the simulator queries these for depth and intersection handling. Physics hooks are integrated; full physical reflection/refraction is left for future work.
+
+\section{Experiments and Results}
+
+The system was built and tested on Windows using Ninja and MinGW. Mouse clicks and boat motion generate visible wave patterns. Shallow regions produce a visible slowdown of wavefronts, approximating refraction. Rock obstacles trigger reflected wave packets at intersection points.
+
+Performance adjustments (VSync, reduced mesh resolution, lower packet budget, and fixed-step simulation) allow interactive frame rates on typical machines.
+
+\section{Limitations and Future Work}
+
+Current limitations include the lack of full physical reflection/refraction/diffraction treatment, CPU-bounded packet management at high densities, and no runtime parameter controls. Planned improvements include Snell-law-based refraction, GPU compute-shader acceleration, and an ImGui parameter panel.
+
+\section{Conclusion}
+
+This project demonstrates an interactive wave-packet-based water simulation and rendering pipeline combining packet-based propagation with efficient vertex-displacement rendering. The system achieves plausible wave behavior while maintaining real-time performance. Source code and further documentation are available in the repository README.
+
+\end{document}
