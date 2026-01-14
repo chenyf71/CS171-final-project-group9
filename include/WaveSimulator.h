@@ -121,6 +121,9 @@ public:
   // 获取所有波包（用于 Debug）
   const std::vector<WavePacket> &getPackets() const { return packets; }
 
+  // 获取指定位置的波浪叠加高度 (用于船只浮力)
+  float getWaveHeightAt(const glm::vec2 &pos) const;
+
 private:
   std::vector<WavePacket> packets;
   size_t maxPackets;

@@ -8,11 +8,11 @@
 
 const float DIV_SQRT2 = 1.0f / std::sqrt(2.0f);
 
-const float FADING_DISTANCE_M    = 3.0f;  // 用于淡入淡出效果的距离，不能为0
+const float FADING_DISTANCE_M = 3.0f;  // 用于淡入淡出效果的距离，不能为0
 const float GEO_SD_DISTANCE_M_TH = 3.0f;  // 用于几何二分的距离倍率阈值
-const float GEO_SD_ANGLE_TH      = cos(M_PI / 10);  // 用于几何二分的角度阈值
-const float DIS_SD_M_TH          = 1.3f;            // 用于色散二分的倍率阈值
-const float DIS_SD_CRITICAL_TH   = 143.0f;          // 用于色散二分的临界阈值
+const float GEO_SD_ANGLE_TH = cos(M_PI / 10);  // 用于几何二分的角度阈值
+const float DIS_SD_M_TH        = 1.3f;    // 用于色散二分的倍率阈值
+const float DIS_SD_CRITICAL_TH = 143.0f;  // 用于色散二分的临界阈值
 
 float wavelength_to_wavenumber(float wavelength) {
   return (2.0f * M_PI) / wavelength;
@@ -429,7 +429,7 @@ void WaveSimulator::subdivide(std::function<bool(const WavePacket &)> condition,
 
   // 2. Perform split
   for (auto it = indices_to_split.rbegin(); it != indices_to_split.rend();
-      ++it) {
+       ++it) {
     size_t idx = *it;
 
     WavePacket &pOld = packets[idx];
@@ -491,4 +491,54 @@ void WaveSimulator::uploadUniforms(Shader &shader) {
     // 3. Set sampler uniform to unit 2
     shader.setInt("uWavePackets", 2);
   }
+}
+
+float WaveSimulator::getWaveHeightAt(const glm::vec2 &pos) const {
+  float h = 0.0f;
+
+  for (const auto &p : packets) {
+    // 1. 粗略的距离剔除 (优化性能)
+    // 只要波包中心到位置的距离不是特别远
+    float distSq = glm::length2(pos - p.pint);
+    if (distSq > 10000.0f) continue;
+    if (p.amplitude < 0.0001f) continue;
+
+    // 2. 计算几何参数 (与 Shader 逻辑对齐)
+    float wavelength = p.getWavelength();
+    // 计算波包目前的传播距离范围
+    float dist_travel_max = glm::length(p.getWavefrontCenter() - p.pint);
+    float dist_travel_min =
+        dist_travel_max - 3.0f * wavelength;  // 假设波包长 3λ
+
+    float dist_travel = glm::length(pos - p.pint);
+
+    // 计算 U (纵向归一化坐标)
+    float u =
+        (dist_travel - dist_travel_min) / (dist_travel_max - dist_travel_min);
+    if (u < 0.0f || u > 1.0f) continue;
+
+    // 计算 V (横向归一化坐标)
+    // 使用波包的主方向
+    glm::vec2 dir  = glm::normalize(p.getWavefrontDirection());
+    glm::vec2 diff = pos - p.pint;
+    // 二维叉乘计算切向距离
+    float dist_tangential = diff.x * dir.y - diff.y * dir.x;
+
+    // 假设波包宽度大约是 3λ 到 6λ，这里为了匹配视觉取一个近似值
+    float width = 3.0f * wavelength;
+    float v     = (dist_tangential + width) / (2.0f * width);
+
+    if (v < 0.0f || v > 1.0f) continue;
+
+    // 3. 计算波形
+    // 余弦包络 (Cosine Window)
+    float phi =
+        ((1.0f - cos(2.0f * M_PI * u)) * (1.0f - cos(2.0f * M_PI * v))) * 0.25f;
+
+    // 波相位
+    float phase = p.k_main * (dist_travel - p.phase_drift);
+
+    h += p.amplitude * p.weight * phi * cos(phase);
+  }
+  return h;
 }
