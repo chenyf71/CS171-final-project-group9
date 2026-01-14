@@ -1,9 +1,9 @@
 #pragma once
-#include <cmath>
 #include <functional>
 #include <glm/glm.hpp>
 #include <glm/gtx/norm.hpp>
 #include <vector>
+#include <cmath>
 
 #include "Shader.h"
 

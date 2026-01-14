@@ -51,6 +51,8 @@ set(SOURCES
     src/Skybox.cpp
     src/Texture.cpp
     src/DebugVisualizer.cpp
+    src/Model.cpp
+    src/Environment.cpp
 )
 
 # 生成可执行文件
