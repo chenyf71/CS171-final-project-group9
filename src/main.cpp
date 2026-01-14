@@ -10,13 +10,13 @@
 
 #include "Camera.h"
 #include "DebugVisualizer.h"
+#include "Environment.h"
 #include "Model.h"
 #include "Shader.h"
 #include "Skybox.h"
 #include "Texture.h"
 #include "WaterMesh.h"
 #include "WaveSimulator.h"
-#include "Environment.h"
 
 // ==========================================
 // 全局变量
@@ -181,16 +181,57 @@ int main() {
   {
     float cubeVerts[] = {
         // positions         // colors (brown)
-        -0.5f, -0.5f, -0.5f, 0.45f, 0.36f, 0.30f,
-        0.5f, -0.5f, -0.5f,  0.45f, 0.36f, 0.30f,
-        0.5f,  0.5f, -0.5f,  0.45f, 0.36f, 0.30f,
-        -0.5f,  0.5f, -0.5f, 0.45f, 0.36f, 0.30f,
-        -0.5f, -0.5f,  0.5f, 0.45f, 0.36f, 0.30f,
-        0.5f, -0.5f,  0.5f,  0.45f, 0.36f, 0.30f,
-        0.5f,  0.5f,  0.5f,  0.45f, 0.36f, 0.30f,
-        -0.5f,  0.5f,  0.5f, 0.45f, 0.36f, 0.30f,
+        -0.5f,
+        -0.5f,
+        -0.5f,
+        0.45f,
+        0.36f,
+        0.30f,
+        0.5f,
+        -0.5f,
+        -0.5f,
+        0.45f,
+        0.36f,
+        0.30f,
+        0.5f,
+        0.5f,
+        -0.5f,
+        0.45f,
+        0.36f,
+        0.30f,
+        -0.5f,
+        0.5f,
+        -0.5f,
+        0.45f,
+        0.36f,
+        0.30f,
+        -0.5f,
+        -0.5f,
+        0.5f,
+        0.45f,
+        0.36f,
+        0.30f,
+        0.5f,
+        -0.5f,
+        0.5f,
+        0.45f,
+        0.36f,
+        0.30f,
+        0.5f,
+        0.5f,
+        0.5f,
+        0.45f,
+        0.36f,
+        0.30f,
+        -0.5f,
+        0.5f,
+        0.5f,
+        0.45f,
+        0.36f,
+        0.30f,
     };
-    unsigned int cubeInds[] = {0,1,2,2,3,0, 4,5,6,6,7,4, 0,1,5,5,4,0, 1,2,6,6,5,1, 2,3,7,7,6,2, 3,0,4,4,7,3};
+    unsigned int cubeInds[] = {0, 1, 2, 2, 3, 0, 4, 5, 6, 6, 7, 4, 0, 1, 5, 5,
+        4, 0, 1, 2, 6, 6, 5, 1, 2, 3, 7, 7, 6, 2, 3, 0, 4, 4, 7, 3};
     glGenVertexArrays(1, &rockVAO);
     glGenBuffers(1, &rockVBO);
     glGenBuffers(1, &rockEBO);
@@ -198,29 +239,53 @@ int main() {
     glBindBuffer(GL_ARRAY_BUFFER, rockVBO);
     glBufferData(GL_ARRAY_BUFFER, sizeof(cubeVerts), cubeVerts, GL_STATIC_DRAW);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, rockEBO);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(cubeInds), cubeInds, GL_STATIC_DRAW);
+    glBufferData(
+        GL_ELEMENT_ARRAY_BUFFER, sizeof(cubeInds), cubeInds, GL_STATIC_DRAW);
     glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)0);
+    glVertexAttribPointer(
+        0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void *)0);
     glEnableVertexAttribArray(1);
-    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)(3 * sizeof(float)));
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float),
+        (void *)(3 * sizeof(float)));
     glBindVertexArray(0);
   }
 
   // Try load rock model from resources (fallback to cube if not found)
   Model rockModel;
-  bool rockModelLoaded = rockModel.loadFromFile("resources/models/rock/rock.obj");
+  bool rockModelLoaded =
+      rockModel.loadFromFile("resources/models/rock/rock.obj");
 
   // Create a quad VAO for shallow region visualization (XZ plane, unit quad)
   unsigned int shallowVAO = 0, shallowVBO = 0, shallowEBO = 0;
   {
     float quadVerts[] = {
         // x,z positions (we'll use y=0 in model matrix), colors (sand)
-        0.0f, 0.0f, 0.0f,  0.94f, 0.86f, 0.67f,
-        1.0f, 0.0f, 0.0f,  0.94f, 0.86f, 0.67f,
-        1.0f, 0.0f, 1.0f,  0.94f, 0.86f, 0.67f,
-        0.0f, 0.0f, 1.0f,  0.94f, 0.86f, 0.67f,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.94f,
+        0.86f,
+        0.67f,
+        1.0f,
+        0.0f,
+        0.0f,
+        0.94f,
+        0.86f,
+        0.67f,
+        1.0f,
+        0.0f,
+        1.0f,
+        0.94f,
+        0.86f,
+        0.67f,
+        0.0f,
+        0.0f,
+        1.0f,
+        0.94f,
+        0.86f,
+        0.67f,
     };
-    unsigned int quadInds[] = {0,1,2, 2,3,0};
+    unsigned int quadInds[] = {0, 1, 2, 2, 3, 0};
     glGenVertexArrays(1, &shallowVAO);
     glGenBuffers(1, &shallowVBO);
     glGenBuffers(1, &shallowEBO);
@@ -228,11 +293,14 @@ int main() {
     glBindBuffer(GL_ARRAY_BUFFER, shallowVBO);
     glBufferData(GL_ARRAY_BUFFER, sizeof(quadVerts), quadVerts, GL_STATIC_DRAW);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, shallowEBO);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(quadInds), quadInds, GL_STATIC_DRAW);
+    glBufferData(
+        GL_ELEMENT_ARRAY_BUFFER, sizeof(quadInds), quadInds, GL_STATIC_DRAW);
     glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)0);
+    glVertexAttribPointer(
+        0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void *)0);
     glEnableVertexAttribArray(1);
-    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)(3 * sizeof(float)));
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float),
+        (void *)(3 * sizeof(float)));
     glBindVertexArray(0);
   }
 
@@ -248,21 +316,21 @@ int main() {
     if (boatModelLoaded) boatModel.position = boatPos;
   }
 
-    // 注册环境：添加一块浅水滩和一块大石头障碍
-    {
-      // shallow region (beach) near +x side
-      Environment::ShallowRegion beach;
-      beach.min = glm::vec2(8.0f, -6.0f);
-      beach.max = glm::vec2(16.0f, 6.0f);
-      beach.depth = 0.5f; // shallow (half meter)
-      Environment::addShallowRegion(beach);
+  // 注册环境：添加一块浅水滩和一块大石头障碍
+  {
+    // shallow region (beach) near +x side
+    Environment::ShallowRegion beach;
+    beach.min   = glm::vec2(8.0f, -6.0f);
+    beach.max   = glm::vec2(16.0f, 6.0f);
+    beach.depth = 0.5f;  // shallow (half meter)
+    Environment::addShallowRegion(beach);
 
-      // big rock obstacle (circle)
-      Environment::Obstacle rock;
-      rock.center = glm::vec2(-5.0f, 2.0f);
-      rock.radius = 3.5f;
-      Environment::addObstacle(rock);
-    }
+    // big rock obstacle (circle)
+    Environment::Obstacle rock;
+    rock.center = glm::vec2(-5.0f, 2.0f);
+    rock.radius = 3.5f;
+    Environment::addObstacle(rock);
+  }
 
   // 4. 渲染循环
   while (!glfwWindowShouldClose(window)) {
@@ -315,7 +383,8 @@ int main() {
     waveSim.uploadUniforms(waterShader);
     waterMesh.draw();
 
-    // draw shallow region (beach) overlay slightly above water to avoid z-fighting
+    // draw shallow region (beach) overlay slightly above water to avoid
+    // z-fighting
     boatShader.use();
     boatShader.setMat4("projection", projection);
     boatShader.setMat4("view", view);
@@ -326,7 +395,8 @@ int main() {
       glm::vec2 maxP(16.0f, 6.0f);
       float width = maxP.x - minP.x;
       float depth = maxP.y - minP.y;
-      glm::mat4 modelShallow = glm::translate(glm::mat4(1.0f), glm::vec3(minP.x, 0.01f, minP.y));
+      glm::mat4 modelShallow =
+          glm::translate(glm::mat4(1.0f), glm::vec3(minP.x, 0.01f, minP.y));
       modelShallow = glm::scale(modelShallow, glm::vec3(width, 1.0f, depth));
       boatShader.setMat4("model", modelShallow);
       glBindVertexArray(shallowVAO);
@@ -337,8 +407,9 @@ int main() {
     // draw rock obstacle (prefer loaded model)
     {
       glm::vec2 center(-5.0f, 2.0f);
-      float radius = 3.5f;
-      glm::mat4 modelRock = glm::translate(glm::mat4(1.0f), glm::vec3(center.x, radius * 0.5f, center.y));
+      float radius        = 3.5f;
+      glm::mat4 modelRock = glm::translate(
+          glm::mat4(1.0f), glm::vec3(center.x, radius * 0.5f, center.y));
       modelRock = glm::scale(modelRock, glm::vec3(radius * 2.0f));
       if (rockModelLoaded) {
         rockModel.draw(boatShader, modelRock);

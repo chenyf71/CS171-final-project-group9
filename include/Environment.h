@@ -10,9 +10,9 @@ struct Obstacle {
 };
 
 struct ShallowRegion {
-  glm::vec2 min; // inclusive
-  glm::vec2 max; // inclusive
-  float depth;   // water depth in this region
+  glm::vec2 min;  // inclusive
+  glm::vec2 max;  // inclusive
+  float depth;    // water depth in this region
 };
 
 // registration
@@ -20,12 +20,14 @@ void addObstacle(const Obstacle &o);
 void addShallowRegion(const ShallowRegion &r);
 
 // queries
-float getDepthAt(const glm::vec2 &pos); // returns positive depth (meters)
+float getDepthAt(const glm::vec2 &pos);  // returns positive depth (meters)
 
-// returns true if segment (a->b) intersects any obstacle; fills intersection point and normal
-bool segmentIntersectsObstacle(const glm::vec2 &a, const glm::vec2 &b, glm::vec2 &out_ip, glm::vec2 &out_normal);
+// returns true if segment (a->b) intersects any obstacle; fills intersection
+// point and normal
+bool segmentIntersectsObstacle(const glm::vec2 &a, const glm::vec2 &b,
+    glm::vec2 &out_ip, glm::vec2 &out_normal);
 
 // clear (for tests)
 void clear();
 
-} // namespace Environment
+}  // namespace Environment

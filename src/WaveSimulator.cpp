@@ -1,9 +1,10 @@
 #include "WaveSimulator.h"
-#include "Environment.h"
 
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+
+#include "Environment.h"
 
 const float DIV_SQRT2 = 1.0f / std::sqrt(2.0f);
 
@@ -149,7 +150,8 @@ void WaveSimulator::spawnWavePackage(const glm::vec2 &p1, const glm::vec2 &p2,
 }
 
 float WaveSimulator::getDepthAt(const glm::vec2 &pos) const {
-  // Delegate to environment module (bathymetry). Default depth if not configured.
+  // Delegate to environment module (bathymetry). Default depth if not
+  // configured.
   return ::Environment::getDepthAt(pos);
 }
 
@@ -159,7 +161,8 @@ bool WaveSimulator::shouldReflectionAt(const glm::vec2 &pos_old,
   // the wavefront segment intersects any registered obstacle. This does not
   // perform the reflection itself (that remains in reflectPacketAt), but
   // provides the intersection point and surface normal for reflection.
-  return ::Environment::segmentIntersectsObstacle(pos_old, pos_new, pos_i, normal);
+  return ::Environment::segmentIntersectsObstacle(
+      pos_old, pos_new, pos_i, normal);
 }
 
 glm::vec2 reflectPoint(
