@@ -233,9 +233,6 @@ void WaveSimulator::update(float dt) {
     float atn0 = glm::length(p.p1 - p.p2) * p.length;
     float t0   = WATER_RHO_GRAVITY + WATER_SIGMA * p.k_main * p.k_main;
 
-    // 0. 计算新波长
-    p.k_main = omega / speedPhase;
-
     // 1. 粒子(能量包)随群速度移动 (Eq. 13)
     p.p1 += p.dir1 * speedGroup * dt;
     p.p2 += p.dir2 * speedGroup * dt;
@@ -255,17 +252,39 @@ void WaveSimulator::update(float dt) {
     float t1   = WATER_RHO_GRAVITY + WATER_SIGMA * p.k_main * p.k_main;
     p.amplitude *= std::sqrt((atn0 * t0) / (atn1 * t1));  // Eq. 17
 
+    // 5. 波包折射
+    float depth_new          = getDepthAt(p.getWavefrontCenter());
+    float k_old              = p.k_main;
+    const int max_iterations = 10;
+    for (int iter = 0; iter < max_iterations; iter++) {
+      // 使用新的深度计算当前 k 下的频率
+      glm::vec3 speeds_new = p.getSpeeds(depth_new, p.k_main);
+      float cp_new         = speeds_new.x;  // phase speed
+      float omega_new      = speeds_new.z;
+      // 收敛判定
+      if (std::abs(omega_new - omega) < 0.001f) break;
+      // 使用当前频率和新的深度计算新的 k
+      p.k_main = omega / cp_new;
+    }
+    // 更新 k_min 和 k_max
+    float k_scale = p.k_main / k_old;
+    p.k_min *= k_scale;
+    p.k_max *= k_scale;
+
     // 额外的振幅衰减（TODO：要严格复现论文，需要使用 Eq. 18 和 Sec. 3.4 的
     // 算法，但是上述算法只是一种减小计算量的策略，不是真实的物理模拟。这里先暂时忽略）
     p.amplitude *= 0.995f;
+    if (p.amplitude > depth_new) {
+      p.amplitude = depth_new;  // 振幅不应超过水深
+    }
 
-    // 5. 波包反射
+    // 6. 波包反射
     glm::vec2 pos_i, normal;
     if (shouldReflectionAt(p_old, p.getWavefrontCenter(), pos_i, normal)) {
       reflectPacketAt(p, pos_i, normal);
     }
 
-    // 6. 处理波包状态转换
+    // 7. 处理波包状态转换
     float fadeDist = FADING_DISTANCE_M * p.getWavelength();  // 3λ
 
     if (p.type == FADINGIN) {
@@ -306,7 +325,7 @@ void WaveSimulator::update(float dt) {
   // TODO：移除完全离开模拟区域的波包
   // TODO：移除完全反射后原来的看不见的波包
 
-  // 7. 波包二分
+  // 8. 波包二分
 
   // Sec. 4.3.1 Geometric Subdivision
   subdivide(
