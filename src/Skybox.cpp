@@ -11,7 +11,6 @@ Skybox::Skybox(const std::vector<std::string> &faces) {
   initRenderData();
   textureID = loadCubemap(faces);
 
-  // 配置Shader采样器
   shader->use();
   shader->setInt("skybox", 0);
 }
@@ -24,34 +23,23 @@ Skybox::~Skybox() {
 }
 
 void Skybox::draw(const glm::mat4 &view, const glm::mat4 &projection) {
-  // 改变深度测试函数：LEQUAL (小于等于)
-  // 因为我们在VS里把z设为了w，深度值是1.0，默认LESS通过不了
   glDepthFunc(GL_LEQUAL);
 
   shader->use();
-
-  // 移除 View 矩阵的位移部分 (只保留旋转)
-  // 这样天空盒看起来永远在无穷远，走不到头
   glm::mat4 viewNoTranslation = glm::mat4(glm::mat3(view));
 
   shader->setMat4("view", viewNoTranslation);
   shader->setMat4("projection", projection);
-
-  // 绘制立方体
   glBindVertexArray(VAO);
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_CUBE_MAP, textureID);
   glDrawArrays(GL_TRIANGLES, 0, 36);
   glBindVertexArray(0);
-
-  // 恢复深度测试默认值
   glDepthFunc(GL_LESS);
 }
 
 void Skybox::initRenderData() {
-  // 天空盒顶点 (只是一个简单的立方体)
   float skyboxVertices[] = {
-      // positions
       -1.0f, 1.0f,  -1.0f, -1.0f, -1.0f, -1.0f, 1.0f,  -1.0f, -1.0f,
       1.0f,  -1.0f, -1.0f, 1.0f,  1.0f,  -1.0f, -1.0f, 1.0f,  -1.0f,
 
@@ -86,7 +74,6 @@ unsigned int Skybox::loadCubemap(const std::vector<std::string> &faces) {
   glBindTexture(GL_TEXTURE_CUBE_MAP, textureID);
 
   int width, height, nrChannels;
-  // 翻转Y轴通常对Skybox是不需要的，stb_image默认可能不需要，看图片源
   stbi_set_flip_vertically_on_load(false);
 
   for (unsigned int i = 0; i < faces.size(); i++) {

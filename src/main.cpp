@@ -119,17 +119,17 @@ int main() {
   waterShader.setInt("skybox", 0);
   waterShader.setInt("normalMap", 1);
 
-  // load boat and lighthouse models
+  // load boat and rock models
   Model boatModel;
   bool boatModelLoaded = boatModel.loadFromFile("resources/models/boat/boat.obj");
   if (boatModelLoaded) {
     boatModel.loadTexture("resources/textures/colormap.png");
   }
   
-  Model lighthouseModel;
-  bool lighthouseModelLoaded = lighthouseModel.loadFromFile("resources/models/lighthouse/Lighthouse.obj");
-  if (lighthouseModelLoaded) {
-    lighthouseModel.loadTexture("resources/textures/Lighthouse_Base_Color.png"); 
+  Model rockModel;
+  bool rockModelLoaded = rockModel.loadFromFile("resources/models/rock/rock.obj");
+  if (rockModelLoaded) {
+    rockModel.loadTexture("resources/textures/rock.png"); 
   }
 
   // Boat simulation state
@@ -144,7 +144,7 @@ int main() {
   float spawnInterval = 0.6f;  // world units between successive spawns
 
   unsigned int boatVAO = 0, boatVBO = 0, boatEBO = 0;
-  unsigned int lighthouseVAO = 0, lighthouseVBO = 0, lighthouseEBO = 0;
+  unsigned int rockVAO = 0, rockVBO = 0, rockEBO = 0;
 
   // Create a mesh for the beach object (plane y=0.1x-5)
   // Range: x in [8, 16], z in [-6, 6]
@@ -202,7 +202,7 @@ int main() {
     // beach.depth = 0.5f;  // shallow (half meter)
     // Environment::addShallowRegion(beach);
 
-    Environment::addObstacle(&lighthouseModel);
+    Environment::addObstacle(&rockModel);
   }
 
   // 4. 渲染循环
@@ -272,16 +272,16 @@ int main() {
       glBindVertexArray(0);
     }
 
-    if (lighthouseModelLoaded) {
+    if (rockModelLoaded) {
       glm::vec2 center(-5.0f, 2.0f);
       float radius       = 3.5f;
-      lighthouseModel.position = glm::vec3(center.x, radius * -0.2f, center.y);
-      lighthouseModel.setScale(radius * 0.1f);
+      rockModel.position = glm::vec3(center.x, radius * -0.2f, center.y);
+      rockModel.setScale(radius * 2.0f);
       simpleShader.use();
       simpleShader.setMat4("projection", projection);
       simpleShader.setMat4("view", view);
       simpleShader.setVec3("viewPos", camera->Position);
-      lighthouseModel.draw(simpleShader);
+      rockModel.draw(simpleShader);
     }
 
     // draw boat: update position along a simple circular path and spawn waves
