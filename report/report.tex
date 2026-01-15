@@ -1,0 +1,96 @@
+\documentclass[acmtog]{acmart}
+\usepackage{graphicx}
+\usepackage{subfigure}
+\usepackage{natbib}
+\usepackage{listings}
+\usepackage{bm}
+\usepackage{amsmath}
+\usepackage{graphicx}
+
+\definecolor{blve}{rgb}{0.3372549 , 0.61176471, 0.83921569}
+\definecolor{gr33n}{rgb}{0.29019608, 0.7372549, 0.64705882}
+\makeatletter
+\lst@InstallKeywords k{class}{classstyle}\slshape{classstyle}{}ld
+\makeatother
+\lstset{language=C++,
+	basicstyle=\ttfamily,
+	keywordstyle=\color{blve}\ttfamily,
+	stringstyle=\color{red}\ttfamily,
+	commentstyle=\color{magenta}\ttfamily,
+	morecomment=[l][\color{magenta}]{\#},
+	classstyle = \bfseries\color{gr33n}, 
+	tabsize=2,
+	breaklines=true,
+}
+\lstset{basicstyle=\ttfamily}
+
+% Title portion
+\title{Final Project Report: Water Wave Packets Simulation and Rendering}
+\author{Group 9}
+
+% Document starts
+\begin{document}
+\maketitle
+
+This report describes the design and implementation of an interactive water wave simulation and rendering system based on wave packets. The system includes wave-packet physics simulation, mesh-based vertex-displacement rendering, interactive wave spawning, and basic environment coupling (shallow regions and obstacles).
+
+\section{Introduction}
+
+Real-time water wave simulation requires balancing physical plausibility with performance. In this project we adopt a wave-packet representation for local wavefronts, combined with approximate group-velocity updates and energy-conserving amplitude adjustments. Rendering is performed by accumulating vertex displacements in the vertex shader from the wave packets, yielding visually convincing waves at real-time frame rates.
+
+\section{Implementation Details}
+
+\subsection{Architecture}
+The codebase is organized into the following main modules:
+\begin{itemize}
+  \item `WaveSimulator`: manages wave packets, spawning, updating, and uploading packet data to the GPU;
+  \item `WaterMesh`: generates the water surface mesh and performs vertex displacement in the vertex shader;
+  \item `Model`: a small OBJ loader for loading models such as the boat and rocks;
+  \item `Environment`: scene queries for shallow regions and circular obstacles;
+  \item `DebugVisualizer`: debug drawing of wave packets and collision points.
+\end{itemize}
+
+\subsection{Wave-packet Simulation}
+Each wave packet stores wavefront endpoints, main wavenumber, amplitude, and weight. The update pipeline includes: query local depth and compute group velocity, move wavefront endpoints, update phase and length, apply amplitude attenuation, and optionally subdivide packets. The simulator uses a fixed timestep (15 Hz) to reduce CPU spikes. Spawn APIs `spawnCircularWave` and `spawnDirectionalCircularWave` are provided for interaction and objects.
+
+\subsection{Rendering}
+Our rendering pipeline focuses on visually plausible real-time water surfaces combined with an environment skybox, implemented fully on the GPU using OpenGL shaders.
+\paragraph{Water Surface Geometry and Vertex Processing}
+In \texttt{water\_vs.glsl}, we dynamically displace the water mesh vertices to match the physical simulation.
+\begin{itemize}
+  \item \textbf{Wave Packet Summation:} The height of each vertex is calculated by summing the contributions of all active wave packets passed via uniform buffers. The wave function utilizes a cosine wave modulated by a localized envelope.
+  \item \textbf{Analytical Normals:} Instead of using finite difference methods which require multiple texture fetches, we compute the surface normal analytically. We calculate the gradients of the wave function for each packet and accumulate them to form the final normal vector. This provides smooth and accurate lighting normals.
+\end{itemize}
+\paragraph{Fragment Processing}
+In \texttt{water\_fs.glsl}, we implement a physically inspired shading model to simulate the appearance of water.
+\begin{itemize}
+  \item \textbf{Multi-layered Normal Mapping:} We sample a normal map texture twice with different UV scales and scrolling speeds using the \texttt{time} uniform. These are blended to create a non-repetitive, organic surface detail.
+  \item \textbf{Fresnel Effect:} We utilize the Schlick approximation to calculate the Fresnel term based on the view angle. This factor interpolates between the water's intrinsic color (refraction) and the sky reflection.
+  \item \textbf{Reflection \& Refraction:}
+        \textit{Reflection:} We compute the reflection vector $\mathbf{R} = \text{reflect}(-\mathbf{V}, \mathbf{N})$ and sample the Skybox cubemap.
+        \textit{Refraction:} We simulate water depth color by mixing a \texttt{deepWater} color and a \texttt{shallowWater} color based on the wave height.
+  \item \textbf{Specular Highlights:} A Blinn-Phong specular term is added to simulate the sun's reflection on the water surface.
+\end{itemize}
+\paragraph{Skybox Rendering}
+The environment is rendered using a cubemap-based skybox. The skybox vertex shader removes camera translation from the view matrix so that the skybox remains stationary relative to the viewer. The fragment shader directly samples the cubemap texture to provide background color and reflection data for the water surface. Depth testing is adjusted to ensure the skybox is always rendered behind scene geometry.
+
+\paragraph{Integration and Results}
+Water and skybox rendering are tightly integrated. The skybox not only provides environmental context but also serves as the reflection source for the water surface. All wave deformation, lighting, and shading are performed in real time.
+\subsection{Interaction and Environment}
+Mouse clicks spawn small circular waves at ray-plane intersections. The boat follows a circular path and spawns directional waves based on travel distance. The `Environment` module provides shallow rectangular regions and circular obstacles; the simulator queries these for depth and intersection handling. Physics hooks are integrated; full physical reflection/refraction is left for future work.
+
+\section{Experiments and Results}
+
+The system was built and tested on Windows using Ninja and MinGW. Mouse clicks and boat motion generate visible wave patterns. Shallow regions produce a visible slowdown of wavefronts, approximating refraction. Rock obstacles trigger reflected wave packets at intersection points.
+
+Performance adjustments (VSync, reduced mesh resolution, lower packet budget, and fixed-step simulation) allow interactive frame rates on typical machines.
+
+\section{Limitations and Future Work}
+
+Current limitations include the lack of full physical reflection/refraction/diffraction treatment, CPU-bounded packet management at high densities, and no runtime parameter controls. Planned improvements include Snell-law-based refraction, GPU compute-shader acceleration, and an ImGui parameter panel.
+
+\section{Conclusion}
+
+This project demonstrates an interactive wave-packet-based water simulation and rendering pipeline combining packet-based propagation with efficient vertex-displacement rendering. The system achieves plausible wave behavior while maintaining real-time performance. Source code and further documentation are available in the repository README.
+
+\end{document}
