@@ -1,5 +1,9 @@
 # Fdb version 4
+<<<<<<< HEAD
 ["pdflatex"] 1768464156.35542 "d:/Desktop/CS171/CS171-final-project-group9-dev-yhx/report/report.tex" "report.pdf" "report" 1768464158.35992 0
+=======
+["pdflatex"] 1768464067.12726 "d:/Desktop/CS171/CS171-final-project-group9-dev-yhx/report/report.tex" "report.pdf" "report" 1768464069.05132 0
+>>>>>>> 68b42eb (1)
   "c:/texlive/2025/texmf-dist/fonts/enc/dvips/inconsolata/i4-t1-4.enc" 1748234417 7693 0f2dce6d313c82989ec3a67fc24df2a0 ""
   "c:/texlive/2025/texmf-dist/fonts/enc/dvips/libertine/lbtn_25tcsq.enc" 1748234907 2921 8ca0eb0831f9bc5da080d3697cfe67bf ""
   "c:/texlive/2025/texmf-dist/fonts/enc/dvips/libertine/lbtn_76gpa5.enc" 1748234907 2933 9ad527ce78d7c5fa0a642dead095f172 ""
@@ -207,10 +211,17 @@
   "c:/texlive/2025/texmf-var/fonts/map/pdftex/updmap/pdftex.map" 1748240029 5569470 f263a82cf6bb394f5bc87b63f38b78df ""
   "c:/texlive/2025/texmf-var/web2c/pdftex/pdflatex.fmt" 1748240581 3568612 875713f3db6dd070ab0d37256c09169c ""
   "c:/texlive/2025/texmf.cnf" 1748239971 713 e69b156964470283e0530f5060668171 ""
+<<<<<<< HEAD
   "d:/Desktop/CS171/CS171-final-project-group9-dev-yhx/report/report.tex" 1768464153 8406 e9317c22ce0c77b0873593598c88ee54 ""
   "report.aux" 1768464158 2376 d39c9067d7468b5b685970ae86176d6a "pdflatex"
   "report.out" 1768464158 1447 f9a5ca11c033dda27dd2836d31a436ac "pdflatex"
   "report.tex" 1768464153 8406 e9317c22ce0c77b0873593598c88ee54 ""
+=======
+  "d:/Desktop/CS171/CS171-final-project-group9-dev-yhx/report/report.tex" 1768464064 8406 e9317c22ce0c77b0873593598c88ee54 ""
+  "report.aux" 1768464068 2376 d39c9067d7468b5b685970ae86176d6a "pdflatex"
+  "report.out" 1768464068 1447 f9a5ca11c033dda27dd2836d31a436ac "pdflatex"
+  "report.tex" 1768464064 8406 e9317c22ce0c77b0873593598c88ee54 ""
+>>>>>>> 68b42eb (1)
   (generated)
   "report.aux"
   "report.log"
