@@ -121,15 +121,17 @@ int main() {
 
   // load boat and rock models
   Model boatModel;
-  bool boatModelLoaded = boatModel.loadFromFile("resources/models/boat/boat.obj");
+  bool boatModelLoaded =
+      boatModel.loadFromFile("resources/models/boat/boat.obj");
   if (boatModelLoaded) {
     boatModel.loadTexture("resources/textures/colormap.png");
   }
-  
+
   Model rockModel;
-  bool rockModelLoaded = rockModel.loadFromFile("resources/models/rock/rock.obj");
+  bool rockModelLoaded =
+      rockModel.loadFromFile("resources/models/rock/rock.obj");
   if (rockModelLoaded) {
-    rockModel.loadTexture("resources/textures/rock.png"); 
+    rockModel.loadTexture("resources/textures/rock.png");
   }
 
   // Boat simulation state
@@ -194,14 +196,6 @@ int main() {
 
   // 注册环境：添加一块大石头障碍
   {
-    // // TODO: REMOVE ALL CODES RELATED TO SHALLOW REGIONS
-    // // shallow region (beach) near +x side
-    // Environment::ShallowRegion beach;
-    // beach.min   = glm::vec2(8.0f, -6.0f);
-    // beach.max   = glm::vec2(16.0f, 6.0f);
-    // beach.depth = 0.5f;  // shallow (half meter)
-    // Environment::addShallowRegion(beach);
-
     Environment::addObstacle(&rockModel);
   }
 
@@ -256,14 +250,11 @@ int main() {
     waveSim.uploadUniforms(waterShader);
     waterMesh.draw();
 
-    // draw shallow region (beach) overlay slightly above water to avoid
-    // z-fighting
     debugShader.use();
     debugShader.setMat4("projection", projection);
     debugShader.setMat4("view", view);
-    // For each shallow region in Environment, draw the beach object
-    // The VAO already contains world coordinates for the beach:
-    // x in [8, 16], z in [-6, 6], y = 0.1x - 5
+
+    // 画沙滩
     {
       glm::mat4 modelShallow = glm::mat4(1.0f);
       debugShader.setMat4("model", modelShallow);
@@ -284,9 +275,9 @@ int main() {
       rockModel.draw(simpleShader);
     }
 
-    // draw boat: update position along a simple circular path and spawn waves
+    // 画船
     {
-      float t = currentFrame;
+      float t                  = currentFrame;
       static glm::vec3 prevPos = boatPos;
 
       boatPos.x = boatPathRadius * cos(t * 0.2f);
@@ -294,7 +285,7 @@ int main() {
 
       glm::vec3 boatVelocity =
           (boatPos - prevPos) / (deltaTime > 0.0f ? deltaTime : 1.0f);
-      
+
       float velLen2 =
           boatVelocity.x * boatVelocity.x + boatVelocity.z * boatVelocity.z;
       glm::vec2 curXZ(boatPos.x, boatPos.z);
@@ -302,16 +293,16 @@ int main() {
       if (velLen2 > 0.001f) {
         glm::vec2 vel2(boatVelocity.x, boatVelocity.z);
         float speed = glm::length(vel2);
-        float amp = 0.01f + 0.02f * glm::clamp(speed / 6.0f, 0.0f, 1.0f);
+        float amp   = 0.01f + 0.02f * glm::clamp(speed / 6.0f, 0.0f, 1.0f);
 
         waveSim.spawnDirectionalRandomWave(curXZ, vel2, amp);
       }
 
-      float h = waveSim.getWaveHeightAt(glm::vec2(boatPos.x, boatPos.z));
+      float h   = waveSim.getWaveHeightAt(glm::vec2(boatPos.x, boatPos.z));
       boatPos.y = h;
 
-      glm::mat4 modelBoat = glm::mat4(1.0f);
-      modelBoat = glm::translate(modelBoat, boatPos);
+      glm::mat4 modelBoat           = glm::mat4(1.0f);
+      modelBoat                     = glm::translate(modelBoat, boatPos);
       static float currentBoatAngle = M_PI;
       if (velLen2 > 0.01f) {
         float targetAngle = atan2(boatVelocity.x, boatVelocity.z);
@@ -333,7 +324,7 @@ int main() {
       boatModel.position = boatPos;
       boatModel.rotation = glm::vec3(0.0f, currentBoatAngle, 0.0f);
       boatModel.draw(simpleShader);
-      
+
       prevPos = boatPos;
     }
 

@@ -46,19 +46,15 @@ bool segmentTriangleIntersection(const glm::vec3 &a, const glm::vec3 &b,
 namespace Environment {
 
 static std::vector<const Model *> g_obstacles;
-static std::vector<ShallowRegion> g_shallows;
 
-void addObstacle(const Model *o) { g_obstacles.push_back(o); }
-void addShallowRegion(const ShallowRegion &r) {
-  g_shallows.push_back(r);
+void addObstacle(const Model *o) {
+  g_obstacles.push_back(o);
 }
 void clear() {
   g_obstacles.clear();
-  g_shallows.clear();
 }
 
 float getDepthAt(const glm::vec2 &pos) {
-  // Water level is at y=0
   // Seabed is at y = 0.1x - 4
   // Depth = WaterLevel - Seabed = 0 - (0.1x - 4) = 4 - 0.1x
   float d = 4.0f - 0.1f * pos.x;
@@ -73,7 +69,7 @@ bool segmentIntersectsObstacle(const glm::vec2 &a, const glm::vec2 &b,
 
   const glm::vec3 segDir = p1 - p0;
   const float segLen2    = glm::dot(segDir, segDir);
-  float bestT            = 1.0f + 1e-6f;  // 超过线段末端，作为初始最大值
+  float bestT            = 1.0f + 1e-6f;
 
   glm::vec3 best_ip3(0.0f);
   glm::vec3 best_n3(0.0f);

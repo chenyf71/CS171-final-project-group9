@@ -182,8 +182,6 @@ void WaveSimulator::spawnWavePackage(const glm::vec2 &p1, const glm::vec2 &p2,
 }
 
 float WaveSimulator::getDepthAt(const glm::vec2 &pos) const {
-  // Delegate to environment module (bathymetry). Default depth if not
-  // configured.
   return ::Environment::getDepthAt(pos);
 }
 
@@ -201,7 +199,6 @@ glm::vec2 WaveSimulator::getDepthGradientAt(const glm::vec2 &pos) const {
 
 bool WaveSimulator::shouldReflectionAt(const glm::vec2 &pos_old,
     const glm::vec2 &pos_new, glm::vec2 &pos_i, glm::vec2 &normal) const {
-  // TODO
   return ::Environment::segmentIntersectsObstacle(
       pos_old, pos_new, pos_i, normal);
 }
@@ -342,8 +339,7 @@ void WaveSimulator::update(float dt) {
       }
     }
 
-    // 额外的振幅衰减（TODO：要严格复现论文，需要使用 Eq. 18 和 Sec. 3.4 的
-    // 算法，但是上述算法只是一种减小计算量的策略，不是真实的物理模拟。这里先暂时忽略）
+    // 额外的振幅衰减
     p.amplitude *= 0.995f;
     // 振幅非常大，水深非常小时，衰减更快
     p.amplitude *=
@@ -389,7 +385,7 @@ void WaveSimulator::update(float dt) {
       }
     }
 
-    if (p.amplitude < 0.0001f) {
+    if (p.amplitude < 0.001f) {
       p.type = DELETE;
     }
   }
@@ -543,23 +539,22 @@ float WaveSimulator::getWaveHeightAt(const glm::vec2 &pos) const {
   float h = 0.0f;
 
   for (const auto &p : packets) {
-    if (p.amplitude < 0.002f) continue; 
+    if (p.amplitude < 0.002f) continue;
     float distSq = glm::length2(pos - p.pint);
-    if (distSq > 900.0f) continue; 
-    float wavelength = p.getWavelength();
+    if (distSq > 900.0f) continue;
+    float wavelength      = p.getWavelength();
     float dist_travel_max = glm::length(p.getWavefrontCenter() - p.pint);
-    float dist_travel_min =
-        dist_travel_max - 3.0f * wavelength;
+    float dist_travel_min = dist_travel_max - 3.0f * wavelength;
 
     float dist_travel = glm::length(pos - p.pint);
     float u =
         (dist_travel - dist_travel_min) / (dist_travel_max - dist_travel_min);
     if (u < 0.0f || u > 1.0f) continue;
-    glm::vec2 dir  = glm::normalize(p.getWavefrontDirection());
-    glm::vec2 diff = pos - p.pint;
+    glm::vec2 dir         = glm::normalize(p.getWavefrontDirection());
+    glm::vec2 diff        = pos - p.pint;
     float dist_tangential = diff.x * dir.y - diff.y * dir.x;
-    float width = 3.0f * wavelength;
-    float v     = (dist_tangential + width) / (2.0f * width);
+    float width           = 3.0f * wavelength;
+    float v               = (dist_tangential + width) / (2.0f * width);
 
     if (v < 0.0f || v > 1.0f) continue;
     float phi =

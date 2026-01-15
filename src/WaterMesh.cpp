@@ -1,8 +1,12 @@
 #include "WaterMesh.h"
+
 #include <glad/glad.h>
+
 #include <iostream>
 
-WaterMesh::WaterMesh(int size, float scale) { setupMesh(size, scale); }
+WaterMesh::WaterMesh(int size, float scale) {
+  setupMesh(size, scale);
+}
 
 WaterMesh::~WaterMesh() {
   glDeleteVertexArrays(1, &VAO);
@@ -29,9 +33,9 @@ void WaterMesh::setupMesh(int size, float scale) {
   // 生成索引 (两个三角形组成一个Quad)
   for (int z = 0; z < size; ++z) {
     for (int x = 0; x < size; ++x) {
-      int topleft = z * (size + 1) + x;
-      int topright = topleft + 1;
-      int bottomleft = (z + 1) * (size + 1) + x;
+      int topleft     = z * (size + 1) + x;
+      int topright    = topleft + 1;
+      int bottomleft  = (z + 1) * (size + 1) + x;
       int bottomright = bottomleft + 1;
 
       indices.push_back(topleft);
@@ -52,11 +56,11 @@ void WaterMesh::setupMesh(int size, float scale) {
   glBindVertexArray(VAO);
   glBindBuffer(GL_ARRAY_BUFFER, VBO);
   glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(float), &vertices[0],
-               GL_STATIC_DRAW);
+      GL_STATIC_DRAW);
 
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, EBO);
   glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(unsigned int),
-               &indices[0], GL_STATIC_DRAW);
+      &indices[0], GL_STATIC_DRAW);
 
   // 位置属性
   glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void *)0);
@@ -67,7 +71,6 @@ void WaterMesh::setupMesh(int size, float scale) {
 
 void WaterMesh::draw() {
   glBindVertexArray(VAO);
-  // 绘制线框方便调试，正式版可以去掉
   // glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
   glDrawElements(GL_TRIANGLES, indexCount, GL_UNSIGNED_INT, 0);
   // glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);

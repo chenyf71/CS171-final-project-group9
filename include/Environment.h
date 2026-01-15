@@ -10,15 +10,8 @@ struct Obstacle {
   float radius;
 };
 
-struct ShallowRegion {
-  glm::vec2 min;  // inclusive
-  glm::vec2 max;  // inclusive
-  float depth;    // water depth in this region
-};
-
 // registration (store pointer to always use the latest transform)
 void addObstacle(const Model *o);
-void addShallowRegion(const ShallowRegion &r);  // TODO: REMOVE
 
 // queries
 float getDepthAt(const glm::vec2 &pos);  // returns positive depth (meters)

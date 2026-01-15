@@ -1,9 +1,11 @@
 #pragma once
-#include "Shader.h"
 #include <glad/glad.h>
+
 #include <glm/glm.hpp>
 #include <string>
 #include <vector>
+
+#include "Shader.h"
 
 class Skybox {
 public:

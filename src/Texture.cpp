@@ -1,11 +1,13 @@
 #include "Texture.h"
-#include "stb_image.h"
+
 #include <iostream>
+
+#include "stb_image.h"
 
 Texture::Texture(const std::string &path)
     : textureID(0), width(0), height(0), nrChannels(0) {
   glGenTextures(1, &textureID);
-  stbi_set_flip_vertically_on_load(true); 
+  stbi_set_flip_vertically_on_load(true);
   unsigned char *data =
       stbi_load(path.c_str(), &width, &height, &nrChannels, 0);
   if (data) {
@@ -21,7 +23,7 @@ Texture::Texture(const std::string &path)
 
     glBindTexture(GL_TEXTURE_2D, textureID);
     glTexImage2D(GL_TEXTURE_2D, 0, format, width, height, 0, format,
-                 GL_UNSIGNED_BYTE, data);
+        GL_UNSIGNED_BYTE, data);
     glGenerateMipmap(GL_TEXTURE_2D);
 
     // 设置纹理环绕方式为重复
@@ -29,8 +31,8 @@ Texture::Texture(const std::string &path)
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
 
     // 线性过滤 + Mipmap
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
-                    GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(
+        GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 
     stbi_image_free(data);
@@ -40,7 +42,9 @@ Texture::Texture(const std::string &path)
   }
 }
 
-Texture::~Texture() { glDeleteTextures(1, &textureID); }
+Texture::~Texture() {
+  glDeleteTextures(1, &textureID);
+}
 
 void Texture::bind(unsigned int unit) {
   glActiveTexture(GL_TEXTURE0 + unit);

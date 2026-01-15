@@ -67,8 +67,8 @@ public:
   float k_max;
   float length;
   float original_length;
-  WavePacketType type = NORMAL;
-  float weight        = 1.0f;  // 用于计算叠加时的权重
+  WavePacketType type      = NORMAL;
+  float weight             = 1.0f;  // 用于计算叠加时的权重
   float reflected_distance = 0.0f;  // 反射距离累计（用于淡入淡出计算）
 
   float getWavelength() const { return (2.0f * M_PI) / k_main; }

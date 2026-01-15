@@ -88,9 +88,9 @@ bool Model::loadFromFile(const std::string &path) {
   return true;
 }
 
-void Model::loadTexture(const std::string& path) {
-    if (diffuseTexture) delete diffuseTexture;
-    diffuseTexture = new Texture(path);
+void Model::loadTexture(const std::string &path) {
+  if (diffuseTexture) delete diffuseTexture;
+  diffuseTexture = new Texture(path);
 }
 
 #include <glm/glm.hpp>
@@ -109,14 +109,14 @@ void Model::draw(Shader &shader) {
   glm::mat4 model = getModelMatrix();
   shader.setMat4("model", model);
   if (diffuseTexture) {
-    glActiveTexture(GL_TEXTURE3); 
-    diffuseTexture->bind(3); 
+    glActiveTexture(GL_TEXTURE3);
+    diffuseTexture->bind(3);
     shader.setInt("texture_diffuse", 3);
   }
   glBindVertexArray(VAO);
   glDrawElements(GL_TRIANGLES, (GLsizei)indexCount, GL_UNSIGNED_INT, 0);
   glBindVertexArray(0);
-  
+
   glActiveTexture(GL_TEXTURE3);
   glBindTexture(GL_TEXTURE_2D, 0);
 }
