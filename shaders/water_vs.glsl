@@ -6,71 +6,102 @@ uniform mat4 view;
 uniform mat4 projection;
 
 uniform int uPacketCount;
-uniform samplerBuffer uWavePackets; // Use Texture Buffer Object
+uniform samplerBuffer uWavePackets;
 
 const float PI = 3.14159265359;
+const float PI_2 = 6.28318530718;
+const float INV_12_PI = 0.0265258238; // 1 / (12 * PI)
 
-out float Height;  // 传递高度给Fragment Shader用于着色
+out float Height;
+out vec3 Normal;
+out vec3 WorldPos;
+
+vec3 calculateWaveHeightAndGradient(vec2 samplePos) {
+    float totalHeight = 0.0;
+    vec2 totalGrad = vec2(0.0);
+
+    for(int i = 0; i < uPacketCount; i++) {
+        int baseIndex = i * 2;
+        vec4 data0 = texelFetch(uWavePackets, baseIndex + 0);
+        vec4 data1 = texelFetch(uWavePackets, baseIndex + 1);
+
+        vec2 pint = data0.xy;
+        vec2 dir = data0.zw;
+        float amplitude = data1.x;
+        float k = data1.y;
+        float phase_drift = data1.z;
+        float dist_travel_min = data1.w;
+
+        // Optimization: Precompute inverse wavelengths derived from k
+        // inv_wavelength_6 = 1 / (6 * wavelength) = k / (12 * PI)
+        float inv_wavelength_6 = k * INV_12_PI;
+        float inv_wavelength_3 = inv_wavelength_6 * 2.0;
+
+        vec2 diff = samplePos - pint;
+        float dist_travel = length(diff);
+
+        float u = (dist_travel - dist_travel_min) * inv_wavelength_3;
+        if(u < 0.0 || u > 1.0)
+            continue;
+
+        float dist_tangential = diff.x * dir.y - diff.y * dir.x;
+        float v = dist_tangential * inv_wavelength_6 + 0.5;
+        if(v < 0.0 || v > 1.0)
+            continue;
+
+        float angle_u = PI_2 * u;
+        float angle_v = PI_2 * v;
+
+        float su = sin(angle_u);
+        float cu = cos(angle_u);
+        float sv = sin(angle_v);
+        float cv = cos(angle_v);
+
+        float term_u = 1.0 - cu;
+        float term_v = 1.0 - cv;
+
+        // phi_viz = (term_u * term_v) / 4.0
+        float phi_viz = 0.25 * term_u * term_v;
+
+        float phase = k * (dist_travel - phase_drift);
+        float s_phase = sin(phase);
+        float c_phase = cos(phase);
+
+        // 累加高度
+        totalHeight += amplitude * phi_viz * c_phase;
+
+        // 计算梯度
+        float dphi_du = 0.5 * PI * su * term_v;
+        float dphi_dv = 0.5 * PI * term_u * sv;
+
+        vec2 grad_dist_travel = diff / dist_travel;
+        vec2 grad_u = grad_dist_travel * inv_wavelength_3;
+
+        vec2 grad_dist_tangential = vec2(dir.y, -dir.x);
+        vec2 grad_v = grad_dist_tangential * inv_wavelength_6;
+
+        vec2 grad_phi_viz = dphi_du * grad_u + dphi_dv * grad_v;
+        vec2 grad_phase = k * grad_dist_travel;
+
+        totalGrad += amplitude * (grad_phi_viz * c_phase - phi_viz * s_phase * grad_phase);
+    }
+
+    return vec3(totalGrad, totalHeight);
+}
 
 void main() {
     vec3 worldPos = (model * vec4(aPos, 1.)).xyz;
 
-    vec2 samplePos = worldPos.xz;  // 采样点位置
-    float totalHeight = 0.;
+    vec3 heightAndGradient = calculateWaveHeightAndGradient(worldPos.xz);
+    float h_center = heightAndGradient.z;
+    vec3 normal = normalize(vec3(-heightAndGradient.x, 1.0, -heightAndGradient.y));
 
-    for(int i = 0; i < uPacketCount; i++) {
-        // Fetch packet data from TBO
-        int baseIndex = i * 3;
-        vec4 data0 = texelFetch(uWavePackets, baseIndex + 0);
-        vec4 data1 = texelFetch(uWavePackets, baseIndex + 1);
-        vec4 data2 = texelFetch(uWavePackets, baseIndex + 2);
+    // 3. 输出
+    Height = h_center;
+    Normal = normal;
 
-        vec2 p1 = data0.xy;
-        vec2 p2 = data0.zw;
-        vec2 dir = data1.xy;
-        vec2 pint = data1.zw;
-        float amplitude = data2.x;
-        float k = data2.y;
-        float phase_drift = data2.z;
-
-        float wavelength = (2.0 * PI) / k;  // 由波数计算波长
-
-        // 1. 圆环波坐标系转换（Fig. 5）
-
-        // 计算传播方向 u 分量
-        // 计算采样点到波包起点的距离
-        float dist_travel_max = length((p1 + p2) / 2 - pint);
-        float dist_travel_min = dist_travel_max - 3.0 * wavelength;
-        float dist_travel = length(samplePos - pint);
-        // 归一化到 [0, 1]
-        float u = (dist_travel - dist_travel_min) / (dist_travel_max - dist_travel_min);
-        if(u < 0. || u > 1.)
-            continue;  // 跳过不在波包范围内的采样点
-
-        // 计算切线方向 v 分量
-        // 计算采样点到波包中心线（pint为起点，dir为方向）的最短距离
-        vec2 l_center = normalize(dir);
-        vec2 diff = samplePos - pint;
-        float dist_tangential = diff.x * l_center.y - diff.y * l_center.x;
-        // 从 [-3λ, 3λ] 归一化到 [0, 1]
-        float v = (dist_tangential + 3.0 * wavelength) / (6.0 * wavelength);
-        if(v < 0. || v > 1.)
-            continue;  // 跳过不在波包范围内的采样点
-
-        // 2. 计算高度贡献（Eq. 10）
-        // 计算 φ(u, v)
-        float phi_viz = ((1 - cos(2 * PI * u)) * (1 - cos(2 * PI * v))) / 4;  // Eq. 19
-
-        // 计算余弦波部分
-        float phase = k * (dist_travel - phase_drift);
-        float cosWave = cos(phase);
-
-        // Final. 累加高度贡献
-        totalHeight += amplitude * phi_viz * cosWave;
-    }
-
-    worldPos.y += totalHeight;
-    Height = totalHeight;
+    worldPos.y += h_center;
+    WorldPos = worldPos;
 
     gl_Position = projection * view * vec4(worldPos, 1.);
 }

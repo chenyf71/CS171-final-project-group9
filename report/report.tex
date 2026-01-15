@@ -1,0 +1,241 @@
+\documentclass[acmtog]{acmart}
+\usepackage{graphicx}
+\usepackage{subfigure}
+\usepackage{natbib}
+\usepackage{listings}
+\usepackage{bm}
+\usepackage{amsmath}
+\usepackage{graphicx}
+
+\definecolor{blve}{rgb}{0.3372549 , 0.61176471, 0.83921569}
+\definecolor{gr33n}{rgb}{0.29019608, 0.7372549, 0.64705882}
+\makeatletter
+\lst@InstallKeywords k{class}{classstyle}\slshape{classstyle}{}ld
+\makeatother
+\lstset{language=C++,
+	basicstyle=\ttfamily,
+	keywordstyle=\color{blve}\ttfamily,
+	stringstyle=\color{red}\ttfamily,
+	commentstyle=\color{magenta}\ttfamily,
+	morecomment=[l][\color{magenta}]{\#},
+	classstyle = \bfseries\color{gr33n},
+	tabsize=2,
+	breaklines=true,
+}
+\lstset{basicstyle=\ttfamily}
+
+% Title portion
+\title{Final Project Report: Water Wave Packets Simulation and Rendering}
+\author{Group 9}
+
+% Document starts
+\begin{document}
+
+\maketitle
+
+This report describes the design and implementation of an interactive water wave simulation and rendering system based on wave packets. The system includes wave-packet physics simulation, mesh-based vertex-displacement rendering, interactive wave spawning, and basic environment coupling (shallow regions and obstacles).
+
+\section{Introduction}
+
+Real-time water wave simulation requires balancing physical plausibility with performance. In this project we adopt a wave-packet representation for local wavefronts, combined with approximate group-velocity updates and energy-conserving amplitude adjustments. Rendering is performed by accumulating vertex displacements in the vertex shader from the wave packets, yielding visually convincing waves at real-time frame rates.
+
+\section{Implementation Details}
+
+\subsection{Architecture}
+The codebase is organized into the following main modules:
+\begin{itemize}
+  \item `WaveSimulator`: manages wave packets, spawning, updating, and uploading packet data to the GPU;
+  \item `WaterMesh`: generates the water surface mesh and performs vertex displacement in the vertex shader;
+  \item `Model`: a small OBJ loader for loading models such as the boat and rocks;
+  \item `Environment`: scene queries for shallow regions and circular obstacles;
+  \item `DebugVisualizer`: debug drawing of wave packets and collision points.
+\end{itemize}
+
+\subsection{Wave-packet Simulation}
+
+Our wave-packet simulation is based on~\cite{Jeschke2017WaterWavePackets}. The main simulation code is implemented in the \texttt{WaveSimulator.cpp}, where spawn APIs \texttt{spawnCircularWave} and \texttt{spawnDirectionalCircularWave} are provided for interaction. In Sec.~\ref{sec:height-sampling}, we describe how we get the height of the water surface at a given sample position in the world, and in Sec.~\ref{sec:update-packets}, we describe how we update the wave packets every frame, which includes basic wave propagation and interaction with the environment. Note that these implementations are mostly based on the original paper, with little simplifications and modifications for our project. However, since the original paper does not provide enough implementation details such as the order of the update pipeline, we here give a more detailed description of our implementation.
+
+\subsubsection{Preliminaries for Wave Packet}
+
+In our implementation, we track a huge number of wave packets simultaneously. Denote the set of all wave packets as $\mathcal{P}$. Each wave packet maintains a the position of two wavefront points $\mathbf{p}_1, \mathbf{p}_2 \in \mathbb{R}^2$ (in world space), the direction of the two wavefront points $\mathbf{d}_1, \mathbf{d}_2 \in \mathbb{R}^2$ (unit vectors). We define the center position of the wave packet as $\mathbf{p} = (\mathbf{p}_1 + \mathbf{p}_2) / 2$, and the direction of the wave packet as $\mathbf{d} = (\mathbf{d}_1 + \mathbf{d}_2) / 2$. We also maintain the amplitude $a \in \mathbb{R}^+$, the main wavenumber $k \in \mathbb{R}^+$, the minimum and the maximum wavenumber in the packet $k_\text{min}$ and $k_\text{max}$, the dirfted phase $X \in \mathbb{R}$. In the implementation, we also maintain some other variables either for saving the history state of a wave packet or they can be derived from the above variables, we omit them here for simplicity. The wavelength $\lambda$ and the wavenumber $k$ meets the relation $\lambda k = 2\pi$. The angular frequency $\omega$, group velocity $c_g$ and the phase velocity $c_p$ can be derived from the wavenumber $k$ and the water depth $h$ using:
+\begin{align}
+  \omega & = \sqrt{\left(gk+\frac{\sigma}{\rho}k^3\right)\tanh(kh)} \\
+  c_p    & = \frac{\omega}{k}                                       \\
+  c_g    & = \frac{\mathrm{d}\omega}{\mathrm{d}k}
+\end{align}
+where $g$ is the gravitational acceleration, $\sigma$ is the surface tension coefficient, and $\rho$ is the water density.
+
+\subsubsection{Water Surface Height Sampling}
+\label{sec:height-sampling}
+
+Given a sample position $\mathbf{x} \in \mathbb{R}^2$ on the water surface, we want to compute the height of the water surface at that position contributed by all wave packets in $\mathcal{P}$. We iterate through all wave packets in $\mathcal{P}$, calculating the contribution from each wave packet to the height $\eta$ at position $\mathbf{x}$, and sum them up to get the final height value.
+
+To make the packet like a part of a circular wave, we first transform the sample position $\mathbf{x}$ to the local arc coordinate system of the wave packet. Define $u$ be the directional component and $v$ be the tangential component of the transformed coordinate. For directional component $u$, we want all points on the same wavefront (same distance to the spawn point $\mathbf{p}_\text{int}$ of the wave packet) to have the same $u$ value.  We calculate $u$ as follows:
+\begin{equation}
+  u = \frac{\left\|\mathbf{x}-\mathbf{p}_\text{int}\right\|-(\left\|\mathbf{p}-\mathbf{p}_\text{int}\right\|-3\lambda)}{3\lambda}
+\end{equation}
+This means that when the sample point $\mathbf{x}$ is exactly on the wavefront, $u=1$. When the sample point is 3 wavelengths behind the wavefront, $u=0$. We only consider contributions from wave packets when $0 \leq u \leq 1$, and ignore contributions from packets when $u<0$ or $u>1$.
+
+For the tangential component $v$, we want to measure how far the sample point $\mathbf{x}$ is from the center line of the wave packet along the tangential direction. We calculate $v$ as follows:
+\begin{equation}
+  v = \frac{(\mathbf{x}-\mathbf{p}) \cdot \mathbf{d}^\perp}{6\lambda} + \frac{1}{2}
+\end{equation}
+This means that when the sample point $\mathbf{x}$ is exactly on the center line of the wave packet, $v=0.5$. When the sample point is 3 wavelengths to the left of the center line, $v=0$. When the sample point is 3 wavelengths to the right of the center line, $v=1$. Similar to $u$, we only consider contributions from wave packets when $0 \leq v \leq 1$, and ignore contributions from packets when $v<0$ or $v>1$. Finally, we can get the envelope kernel weight $\phi(u,v)$ from
+\begin{equation}
+  \phi(u,v) = \left(1-\cos(2\pi u)\right)\left(1-\cos(2\pi v)\right)/4
+\end{equation}
+
+The final height $\eta$ is composed by multiplying the envelope kernel weight $\phi(u,v)$ with the wave contribution at the sample point $\mathbf{x}$ and a cosine wave function:
+\begin{equation}
+  \eta = a \cdot \phi(u,v) \cdot \cos(k(\left\|\mathbf{x}-\mathbf{p}_\text{int}\right\| - X))
+\end{equation}
+
+\subsubsection{Wave Packet Update and Propagation}
+\label{sec:update-packets}
+
+Every frame, we first get the time of difference $\Delta t$ since the last update, then update all wave packets in $\mathcal{P}$ in the following order:
+
+\paragraph{Move the wavefronts and update the drifted phase}
+
+We move the two wavefront points $\mathbf{p}_1$ and $\mathbf{p}_2$ along their respective directions $\mathbf{d}_1$ and $\mathbf{d}_2$ using the group velocity $c_g$:
+\begin{align}
+  \mathbf{p}_1' & = \mathbf{p}_1 + c_g \Delta t \mathbf{d}_1 \\
+  \mathbf{p}_2' & = \mathbf{p}_2 + c_g \Delta t \mathbf{d}_2 \\
+  X'            & = X + (c_p-c_g) \Delta t
+\end{align}
+
+\paragraph{Update the length of the wavepacket} Though the length of the wave packet is not used in evaluating the height contribution, this variable is used for implementing approximate wave packet splitting due to wave dispersion. The wave splitting algorithm will be described later. When a packet is spawned, we set its initial length $L$ to be $3\lambda$. Every frame, we update the length $L$ using the following formula
+\begin{equation}
+  L' = L + \left|c_g(k_\text{min})-c_g(k_\text{max})\right|\Delta t
+\end{equation}
+
+\paragraph{Amplitude decay}
+
+The amplitude decay consists of an energy-conservation term and an additional empirical damping term.
+
+By assuming energy conservation, the amplitude is updated by
+\begin{equation}
+  A' = A \sqrt{
+    \frac{L\left(\rho g + \sigma k^2\right)}
+    {L'\left(\rho g + \sigma k'^2\right)}
+  }.
+\end{equation}
+This models the attenuation caused by wave packet stretching and dispersion.
+
+
+\begin{figure*}[t]
+  \centering
+  \begin{tabular}{cc}
+    \includegraphics[width=0.47\textwidth]{figs/dispersion.png} &
+    \includegraphics[width=0.47\textwidth]{figs/dispersion_debug.png} \\
+    \includegraphics[width=0.47\textwidth]{figs/reflection.png} &
+    \includegraphics[width=0.47\textwidth]{figs/reflection_debug.png} \\
+    \includegraphics[width=0.47\textwidth]{figs/refraction.png} &
+    \includegraphics[width=0.47\textwidth]{figs/refraction_debug.png} \\
+  \end{tabular}
+  \caption{Simulation results of water wave dispersion (the first row), reflection (the second row), and refraction (the last row). The first colomn is the simulation result, and the second colomn is the debug view which visualizes each packet's wavefront. Since these phenomena are not obvious under our default parameters, the effects shown in the figure are exaggerated results of modified rendering parameters and differ from the code we provide.}
+  % \Description{Three rows of images comparing realistic water rendering on the left with debug wavefront lines on the right. The top row shows dispersion spreading out waves. The middle row shows waves reflecting off a barrier. The bottom row shows waves refracting through different depths.}
+  \label{fig:physics}
+\end{figure*}
+
+
+
+However, this term alone is not sufficient to damp out waves in our implementation.
+Instead of using Eq.~(18) and the wave breaking algorithm described in Sec.~3.4 of the paper, we apply a simple per-frame damping factor
+\begin{equation}
+  A' \leftarrow 0.995 A'
+\end{equation}
+to reduce computation cost.
+
+Additionally, we introduce a depth-dependent attenuation in shallow water,
+\begin{equation}
+  A' \leftarrow A' \left(1 - 0.05 \exp\!\left(-\frac{h}{A'}\right)\right),
+\end{equation}
+and clamp the amplitude such that
+\begin{equation}
+  A' \le \frac{h}{2}.
+\end{equation}
+These terms are heuristic and are not part of the original paper.
+
+\paragraph{Wave packet refraction}
+
+After updating the packet position and amplitude, refraction due to spatially varying depth is applied. The local depth at $\mathbf{p}$ is evaluated, and the main wavenumber is updated by enforcing frequency conservation through iterative recomputation of phase speed and wavenumber. The same scaling is applied to $k_\text{min}$ and $k_\text{max}$ to preserve the packet's spectral bandwidth. The propagation directions of the two wavefront rays are then refracted according to Snell's law using the depth gradient at the packet center, and the intersection point $\mathbf{p}_{\text{int}}$ of the updated rays is recomputed to maintain a consistent geometric representation.
+
+\paragraph{Wave packet reflection and diffraction}
+
+When a wave packet intersects a solid boundary, we decide between reflection and diffraction based on the incident angle. For moderate angles, a new wave packet is immediately generated following simple specular reflection (mirroring the incoming direction about the surface normal). Meanwhile, the original packet is allowed to continue along its initial path for an additional distance of $3\lambda$ before being removed, ensuring smooth visual continuity. If the incident angle is very large (above $82^\circ$), the interaction is treated as diffraction, redirecting the packet along the tangential direction of the obstacle. This heuristic ensures stable and visually plausible behavior.
+
+\paragraph{Wave packet deletion}
+
+We remove packets which have an amplitude below 0.0001m. We also remove packets that have moved outside the scene bounds to conserve computational resources.
+
+\paragraph{Wave packet splitting}
+
+We split the packet if the two wavefronts are sufficiently far apart, specifically when $\left\|\textbf{p}_1-\textbf{p}_2\right\|>=3\lambda$, or the directions of the two wavefronts differ significantly (angle $\geq 18^\circ$), or the packet length $L>1.3L_0$, where $L_0$ is the original length. You can refer to the Sec.~4.3 of the original paper for the detailed splitting algorithm.
+
+\subsection{Rendering}
+Our rendering pipeline focuses on visually plausible real-time water surfaces combined with an environment skybox, implemented fully on the GPU using OpenGL shaders.
+\paragraph{Water Surface Geometry and Vertex Processing}
+In \texttt{water\_vs.glsl}, we dynamically displace the water mesh vertices to match the physical simulation.
+\begin{itemize}
+  \item \textbf{Wave Packet Summation:} The height of each vertex is calculated by summing the contributions of all active wave packets passed via uniform buffers. The wave function utilizes a cosine wave modulated by a localized envelope.
+  \item \textbf{Analytical Normals:} Instead of using finite difference methods which require multiple texture fetches, we compute the surface normal analytically. We calculate the gradients of the wave function for each packet and accumulate them to form the final normal vector. This provides smooth and accurate lighting normals.
+\end{itemize}
+\paragraph{Fragment Processing}
+In \texttt{water\_fs.glsl}, we implement a physically inspired shading model to simulate the appearance of water.
+\begin{itemize}
+  \item \textbf{Multi-layered Normal Mapping:} We sample a normal map texture twice with different UV scales and scrolling speeds using the \texttt{time} uniform. These are blended to create a non-repetitive, organic surface detail.
+  \item \textbf{Fresnel Effect:} We utilize the Schlick approximation to calculate the Fresnel term based on the view angle. This factor interpolates between the water's intrinsic color (refraction) and the sky reflection.
+  \item \textbf{Reflection \& Refraction:}
+        \textit{Reflection:} We compute the reflection vector $\mathbf{R} = \text{reflect}(-\mathbf{V}, \mathbf{N})$ and sample the Skybox cubemap.
+        \textit{Refraction:} We simulate water depth color by mixing a \texttt{deepWater} color and a \texttt{shallowWater} color based on the wave height.
+  \item \textbf{Specular Highlights:} A Blinn-Phong specular term is added to simulate the sun's reflection on the water surface.
+\end{itemize}
+\paragraph{Skybox Rendering}
+The environment is rendered using a cubemap-based skybox. The skybox vertex shader removes camera translation from the view matrix so that the skybox remains stationary relative to the viewer. The fragment shader directly samples the cubemap texture to provide background color and reflection data for the water surface. Depth testing is adjusted to ensure the skybox is always rendered behind scene geometry.
+
+\paragraph{Integration and Results}
+Water and skybox rendering are tightly integrated. The skybox not only provides environmental context but also serves as the reflection source for the water surface. All wave deformation, lighting, and shading are performed in real time.
+\subsection{Interaction and Environment}
+
+The system provides interactive features and environmental objects to create an engaging simulation scene.
+
+\paragraph{Mouse-based Wave Spawning}
+Users can click on the water surface to generate circular waves. A ray is cast from the camera through the screen center, and the intersection with the water plane determines the spawn location. This allows direct, intuitive interaction with the wave simulation.
+
+\paragraph{Dynamic Boat with Wakes}
+A boat follows a circular path on the water. As it moves, directional wave packets are spawned behind it to simulate a wake. The wave amplitude scales with the boat’s speed, and the boat’s height is continuously adjusted to match the local wave height, keeping it afloat realistically.
+
+\paragraph{Scene with Obstacles and Terrain}
+A rock model is placed as a static obstacle, registered with the collision-detection system. A sloping beach region is modeled as a textured plane, representing shallow water. These elements together build a visually coherent environment that supports future extensions such as wave-obstacle interactions.
+
+\paragraph{Collision-Detection Infrastructure}
+A segment-triangle intersection routine is implemented to detect collisions between wave packets and obstacle geometry. When a collision occurs, the intersection point and surface normal are computed, forming the basis for potential wave-reflection behavior.
+
+
+These components create an interactive scene where users can observe wave propagation, boat-generated wakes, and the visual structure of a simple maritime environment.
+\section{Experiments and Results}
+
+
+We demonstrate the system's capabilities through several scenarios highlighting wave dispersion, reflection, and refraction (Fig.~\ref{fig:physics}). In the first row, wave dispersion is observed: the wave packet gradually broadens as it propagates, the distance between wave peaks increases, and waves with longer wavelengths travel faster. In the second row, wave reflection at an obstacle is illustrated: upon interacting with the obstacle, a new reflected wave packet is generated, and the reflection angle is approximately equal to the incidence angle. In the third row, wave refraction in shallow water is shown (although very subtle): the wave packet slows down upon entering the shallow region.
+
+
+The system was built and tested on Windows using Ninja and MinGW. Mouse clicks and boat motion generate visible wave patterns. Shallow regions produce a visible slowdown of wavefronts, approximating refraction. Rock obstacles trigger reflected wave packets at intersection points.
+
+Performance adjustments (VSync, reduced mesh resolution, lower packet budget, and fixed-step simulation) allow interactive frame rates on typical machines.
+
+\section{Limitations and Future Work}
+
+Current limitations include the lack of full physical reflection/refraction/diffraction treatment, CPU-bounded packet management at high densities, and no runtime parameter controls. Planned improvements include Snell-law-based refraction, GPU compute-shader acceleration, and an ImGui parameter panel.
+
+\section{Conclusion}
+
+This project demonstrates an interactive wave-packet-based water simulation and rendering pipeline combining packet-based propagation with efficient vertex-displacement rendering. The system achieves plausible wave behavior while maintaining real-time performance. Source code and further documentation are available in the repository README.
+
+  {
+    \bibliographystyle{ACM-Reference-Format}
+    \bibliography{references}
+  }
+
+
+\end{document}

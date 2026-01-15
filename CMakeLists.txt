@@ -1,6 +1,13 @@
 cmake_minimum_required(VERSION 3.10)
 project(WaterWavePackets)
 
+if(MSVC)
+    add_compile_options(/utf-8)
+    add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
+    add_compile_definitions(WIN32_LEAN_AND_MEAN)
+    add_compile_definitions(NOMINMAX) 
+endif()
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -41,7 +48,11 @@ set(SOURCES
     src/WaterMesh.cpp
     src/Shader.cpp
     src/Camera.cpp
+    src/Skybox.cpp
+    src/Texture.cpp
     src/DebugVisualizer.cpp
+    src/Model.cpp
+    src/Environment.cpp
 )
 
 # 生成可执行文件
@@ -61,9 +72,12 @@ endif()
 # ==========================================
 # 6. 后处理：复制 Shader
 # ==========================================
-add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+add_custom_target(CopyResources ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory
     ${CMAKE_SOURCE_DIR}/shaders
     ${CMAKE_BINARY_DIR}/shaders
-    COMMENT "Copying shaders directory..."
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+    ${CMAKE_SOURCE_DIR}/resources
+    ${CMAKE_BINARY_DIR}/resources
+    COMMENT "Copying shaders and resources..."
 )

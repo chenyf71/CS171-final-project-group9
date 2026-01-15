@@ -2,6 +2,7 @@
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 
+#include <cmath>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -9,23 +10,21 @@
 
 #include "Camera.h"
 #include "DebugVisualizer.h"
+#include "Environment.h"
+#include "Model.h"
 #include "Shader.h"
+#include "Skybox.h"
+#include "Texture.h"
 #include "WaterMesh.h"
 #include "WaveSimulator.h"
 
 // ==========================================
 // 全局变量
 // ==========================================
-const unsigned int SCR_WIDTH  = 1280;
-const unsigned int SCR_HEIGHT = 720;
+const unsigned int SCR_WIDTH  = 1920;
+const unsigned int SCR_HEIGHT = 1080;
 
-// 模拟控制
-bool isPaused      = false;  // 是否暂停
-bool stepRequested = false;  // 是否请求单步
-bool xPressed      = false;  // X 键是否处于按下状态（用于边缘触发）
-
-// 相机系统
-Camera camera(glm::vec3(0.0f, 10.0f, 30.0f));  // 初始位置 (0, 10, 30)
+Camera *camera  = nullptr;
 float lastX     = SCR_WIDTH / 2.0f;
 float lastY     = SCR_HEIGHT / 2.0f;
 bool firstMouse = true;
@@ -35,7 +34,10 @@ float deltaTime = 0.0f;
 float lastFrame = 0.0f;
 
 // 交互状态
-bool spacePressed = false;
+bool spacePressed  = false;
+bool isPaused      = false;
+bool xPressed      = false;
+bool stepRequested = false;
 
 // ==========================================
 // 回调函数声明
@@ -43,6 +45,12 @@ bool spacePressed = false;
 void framebuffer_size_callback(GLFWwindow *window, int width, int height);
 void mouse_callback(GLFWwindow *window, double xpos, double ypos);
 void scroll_callback(GLFWwindow *window, double xoffset, double yoffset);
+void mouse_button_callback(
+    GLFWwindow *window, int button, int action, int mods);
+// helper: convert screen pos -> world ray (origin, direction)
+void screenPosToWorldRay(float mouseX, float mouseY, int screenWidth,
+    int screenHeight, const glm::mat4 &view, const glm::mat4 &proj,
+    glm::vec3 &out_origin, glm::vec3 &out_dir);
 void processInput(
     GLFWwindow *window, WaveSimulator &sim, DebugVisualizer &debugVis);
 
@@ -50,13 +58,11 @@ void processInput(
 // 主函数
 // ==========================================
 int main() {
-  // 1. 初始化 GLFW
   glfwInit();
   glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
   glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
   glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 
-  // 创建窗口
   GLFWwindow *window = glfwCreateWindow(
       SCR_WIDTH, SCR_HEIGHT, "Final Project: Water Wave Packets", NULL, NULL);
   if (window == NULL) {
@@ -66,12 +72,12 @@ int main() {
   }
   glfwMakeContextCurrent(window);
 
-  // 注册回调函数
+  camera = new Camera(glm::vec3(0.0f, 5.0f, 40.0f), glm::vec3(0.0f, 1.0f, 0.0f),
+      -90.0f, -35.0f);
+
   glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
   glfwSetCursorPosCallback(window, mouse_callback);
   glfwSetScrollCallback(window, scroll_callback);
-
-  // 隐藏光标并捕捉它 (FPS 风格)
   glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
   // 2. 加载 GLAD
@@ -81,24 +87,120 @@ int main() {
   }
 
   glEnable(GL_DEPTH_TEST);
+  glEnable(GL_BLEND);
+  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
-  // 3. 初始化模块
+  // 3. 资源初始化
   Shader waterShader("shaders/water_vs.glsl", "shaders/water_fs.glsl");
-  WaterMesh waterMesh(200, 0.1f);  // 200x200 网格
-  WaveSimulator waveSim(65536);    // 最大 65536 个波包
+  Shader simpleShader("shaders/simple_vs.glsl", "shaders/simple_fs.glsl");
+  Shader debugShader("shaders/debug_vs.glsl", "shaders/debug_fs.glsl");
+  WaterMesh waterMesh(500, 0.2f);
 
+  // 物理引擎
+  WaveSimulator waveSim(65536);
+  // 让鼠标按键回调能访问 waveSim
+  glfwSetWindowUserPointer(window, &waveSim);
+  glfwSetMouseButtonCallback(window, mouse_button_callback);
+
+  // 初始化调试器
   DebugVisualizer debugVis;
   debugVis.init();
 
-  // 初始生成几个波浪
-  waveSim.spawnCircularWave({0, 0}, 0.03f, 13.0f, 2.0f);
+  // 纹理资源
+  Texture waterNormalMap("resources/textures/water_normal.jpg");
+  std::vector<std::string> faces{"resources/skybox2/px.png",
+      "resources/skybox2/nx.png", "resources/skybox2/py.png",
+      "resources/skybox2/ny.png", "resources/skybox2/pz.png",
+      "resources/skybox2/nz.png"};
+  Skybox skybox(faces);
 
-  float FPS       = 60.0f;
-  float frameTime = 1.0f / FPS;
+  // Shader 配置
+  waterShader.use();
+  waterShader.setInt("skybox", 0);
+  waterShader.setInt("normalMap", 1);
+
+  // load boat and rock models
+  Model boatModel;
+  bool boatModelLoaded =
+      boatModel.loadFromFile("resources/models/boat/boat.obj");
+  if (boatModelLoaded) {
+    boatModel.loadTexture("resources/textures/colormap.png");
+  }
+
+  Model rockModel;
+  bool rockModelLoaded =
+      rockModel.loadFromFile("resources/models/rock/rock.obj");
+  if (rockModelLoaded) {
+    rockModel.loadTexture("resources/textures/rock.png");
+  }
+
+  // Boat simulation state
+  glm::vec3 boatPos(0.0f, 0.0f, 0.0f);
+  glm::vec3 boatPrevPos = boatPos;
+  glm::vec3 boatVelocity(0.0f);
+  float boatSpeed      = 3.0f;  // units per second
+  float boatPathRadius = 12.0f;
+
+  // spawning control: distance-based to avoid frame-rate dependent spawns
+  glm::vec2 lastSpawnPosBoat(boatPos.x, boatPos.z);
+  float spawnInterval = 0.6f;  // world units between successive spawns
+
+  unsigned int boatVAO = 0, boatVBO = 0, boatEBO = 0;
+  unsigned int rockVAO = 0, rockVBO = 0, rockEBO = 0;
+
+  // Create a mesh for the beach object (plane y=0.1x-5)
+  // Range: x in [8, 16], z in [-6, 6]
+  unsigned int shallowVAO = 0, shallowVBO = 0, shallowEBO = 0;
+  {
+    float x1 = -50.0f, x2 = 50.0f;
+    float z1 = -50.0f, z2 = 50.0f;
+    // y = 0.1x - 5
+    float y1 = 0.1f * x1 - 4.0f;
+    float y2 = 0.1f * x2 - 4.0f;
+
+    float beachVerts[]       = {// positions      // colors (sand)
+        x1, y1, z1, 0.94f, 0.86f, 0.67f, x2, y2, z1, 0.94f, 0.86f, 0.67f, x2,
+        y2, z2, 0.94f, 0.86f, 0.67f, x1, y1, z2, 0.94f, 0.86f, 0.67f};
+    unsigned int beachInds[] = {0, 1, 2, 2, 3, 0};
+
+    glGenVertexArrays(1, &shallowVAO);
+    glGenBuffers(1, &shallowVBO);
+    glGenBuffers(1, &shallowEBO);
+    glBindVertexArray(shallowVAO);
+    glBindBuffer(GL_ARRAY_BUFFER, shallowVBO);
+    glBufferData(
+        GL_ARRAY_BUFFER, sizeof(beachVerts), beachVerts, GL_STATIC_DRAW);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, shallowEBO);
+    glBufferData(
+        GL_ELEMENT_ARRAY_BUFFER, sizeof(beachInds), beachInds, GL_STATIC_DRAW);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(
+        0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void *)0);
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float),
+        (void *)(3 * sizeof(float)));
+    glBindVertexArray(0);
+  }
+
+  // 初始化：把船放到路径起始位置并设置为水面高度
+  {
+    float t0         = 0.0f;
+    boatPos.x        = boatPathRadius * cos(t0 * 0.2f);
+    boatPos.z        = boatPathRadius * sin(t0 * 0.2f);
+    float h0         = waveSim.getDepthAt(glm::vec2(boatPos.x, boatPos.z));
+    boatPos.y        = h0;
+    boatPrevPos      = boatPos;
+    lastSpawnPosBoat = glm::vec2(boatPos.x, boatPos.z);
+    if (boatModelLoaded) boatModel.position = boatPos;
+  }
+
+  // 注册环境：添加一块大石头障碍
+  {
+    Environment::addObstacle(&rockModel);
+  }
 
   // 4. 渲染循环
   while (!glfwWindowShouldClose(window)) {
-    // 时间计算
     float currentFrame = static_cast<float>(glfwGetTime());
     deltaTime          = currentFrame - lastFrame;
     lastFrame          = currentFrame;
@@ -106,14 +208,12 @@ int main() {
     // 输入处理
     processInput(window, waveSim, debugVis);
 
-    // 物理更新（支持暂停与单步）
+    // 物理更新 (带暂停/单步功能)
     float simDeltaTime = 0.0f;
     if (!isPaused) {
-      // 正常运行
-      simDeltaTime = deltaTime;
+      simDeltaTime = (deltaTime > 0.05f) ? 0.05f : deltaTime;
     } else if (stepRequested) {
-      // 暂停状态下，单步前进 0.1 秒
-      simDeltaTime  = 0.1f;
+      simDeltaTime  = 0.1f;  // 单步时长
       stepRequested = false;
     }
 
@@ -121,106 +221,171 @@ int main() {
       waveSim.update(simDeltaTime);
     }
 
-    // 渲染设置
     glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-    // 激活 Shader
-    waterShader.use();
-
-    // --- 相机矩阵变换 ---
-    // Projection Matrix (投影矩阵): 处理 FOV 和 屏幕比例
-    glm::mat4 projection = glm::perspective(glm::radians(camera.Zoom),
+    glm::mat4 projection = glm::perspective(glm::radians(camera->Zoom),
         (float)SCR_WIDTH / (float)SCR_HEIGHT, 0.1f, 1000.0f);
+    glm::mat4 view       = camera->GetViewMatrix();
+
+    // 画天空盒
+    glDepthMask(GL_FALSE);
+    skybox.draw(view, projection);
+    glDepthMask(GL_TRUE);
+
+    // 画水面
+    waterShader.use();
     waterShader.setMat4("projection", projection);
-
-    // View Matrix (观察矩阵): 处理相机位置和方向
-    glm::mat4 view = camera.GetViewMatrix();
     waterShader.setMat4("view", view);
+    waterShader.setMat4("model", glm::mat4(1.0f));
+    waterShader.setVec3("viewPos", camera->Position);
+    waterShader.setFloat("time", currentFrame);
 
-    // Model Matrix (模型矩阵): 物体本身的位置
-    glm::mat4 model = glm::mat4(1.0f);
-    waterShader.setMat4("model", model);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_CUBE_MAP, skybox.getTextureID());
+    glActiveTexture(GL_TEXTURE1);
+    waterNormalMap.bind(1);
 
-    // 上传粒子数据 & 绘制
+    // 上传数据 (绑定 GL_TEXTURE2)
     waveSim.uploadUniforms(waterShader);
     waterMesh.draw();
 
+    debugShader.use();
+    debugShader.setMat4("projection", projection);
+    debugShader.setMat4("view", view);
+
+    // 画沙滩
+    {
+      glm::mat4 modelShallow = glm::mat4(1.0f);
+      debugShader.setMat4("model", modelShallow);
+      glBindVertexArray(shallowVAO);
+      glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
+      glBindVertexArray(0);
+    }
+
+    if (rockModelLoaded) {
+      glm::vec2 center(-5.0f, 2.0f);
+      float radius       = 3.5f;
+      rockModel.position = glm::vec3(center.x, radius * -0.2f, center.y);
+      rockModel.setScale(radius * 2.0f);
+      simpleShader.use();
+      simpleShader.setMat4("projection", projection);
+      simpleShader.setMat4("view", view);
+      simpleShader.setVec3("viewPos", camera->Position);
+      rockModel.draw(simpleShader);
+    }
+
+    // 画船
+    {
+      float t                  = currentFrame;
+      static glm::vec3 prevPos = boatPos;
+
+      boatPos.x = boatPathRadius * cos(t * 0.2f);
+      boatPos.z = boatPathRadius * sin(t * 0.2f);
+
+      glm::vec3 boatVelocity =
+          (boatPos - prevPos) / (deltaTime > 0.0f ? deltaTime : 1.0f);
+
+      float velLen2 =
+          boatVelocity.x * boatVelocity.x + boatVelocity.z * boatVelocity.z;
+      glm::vec2 curXZ(boatPos.x, boatPos.z);
+
+      if (velLen2 > 0.001f) {
+        glm::vec2 vel2(boatVelocity.x, boatVelocity.z);
+        float speed = glm::length(vel2);
+        float amp   = 0.01f + 0.02f * glm::clamp(speed / 6.0f, 0.0f, 1.0f);
+
+        waveSim.spawnDirectionalRandomWave(curXZ, vel2, amp);
+      }
+
+      float h   = waveSim.getWaveHeightAt(glm::vec2(boatPos.x, boatPos.z));
+      boatPos.y = h;
+
+      glm::mat4 modelBoat           = glm::mat4(1.0f);
+      modelBoat                     = glm::translate(modelBoat, boatPos);
+      static float currentBoatAngle = M_PI;
+      if (velLen2 > 0.01f) {
+        float targetAngle = atan2(boatVelocity.x, boatVelocity.z);
+        targetAngle += M_PI;
+        float rotSpeed = 2.0f * deltaTime;
+        float diff     = targetAngle - currentBoatAngle;
+        if (diff > M_PI) currentBoatAngle += 2 * M_PI;
+        if (diff < -M_PI) currentBoatAngle -= 2 * M_PI;
+        currentBoatAngle += (targetAngle - currentBoatAngle) * rotSpeed;
+      }
+      modelBoat =
+          glm::rotate(modelBoat, currentBoatAngle, glm::vec3(0.0f, 1.0f, 0.0f));
+
+      simpleShader.use();
+      simpleShader.setMat4("projection", projection);
+      simpleShader.setMat4("view", view);
+      simpleShader.setMat4("model", modelBoat);
+
+      boatModel.position = boatPos;
+      boatModel.rotation = glm::vec3(0.0f, currentBoatAngle, 0.0f);
+      boatModel.draw(simpleShader);
+
+      prevPos = boatPos;
+    }
+
     debugVis.draw(waveSim, projection, view, glm::mat4(1.0f));
 
-    // 交换缓冲
     glfwSwapBuffers(window);
     glfwPollEvents();
-
-    // 控制帧率
-    float frameEndTime = static_cast<float>(glfwGetTime());
-    float elapsedTime  = frameEndTime - currentFrame;
-    if (elapsedTime < frameTime) {
-      glfwWaitEventsTimeout(frameTime - elapsedTime);
-    }
   }
 
+  delete camera;
   glfwTerminate();
   return 0;
 }
-
-// ==========================================
-// 函数实现
-// ==========================================
 
 void processInput(
     GLFWwindow *window, WaveSimulator &sim, DebugVisualizer &debugVis) {
   if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
     glfwSetWindowShouldClose(window, true);
 
-  // --- 相机移动 (WASD + Q/E) ---
   if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
-    camera.ProcessKeyboard(FORWARD, deltaTime);
+    camera->ProcessKeyboard(FORWARD, deltaTime);
   if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS)
-    camera.ProcessKeyboard(BACKWARD, deltaTime);
+    camera->ProcessKeyboard(BACKWARD, deltaTime);
   if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS)
-    camera.ProcessKeyboard(LEFT, deltaTime);
+    camera->ProcessKeyboard(LEFT, deltaTime);
   if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS)
-    camera.ProcessKeyboard(RIGHT, deltaTime);
-  // 可选：Q下降，E上升
+    camera->ProcessKeyboard(RIGHT, deltaTime);
   if (glfwGetKey(window, GLFW_KEY_E) == GLFW_PRESS)
-    camera.ProcessKeyboard(UP, deltaTime);
+    camera->ProcessKeyboard(UP, deltaTime);
   if (glfwGetKey(window, GLFW_KEY_Q) == GLFW_PRESS)
-    camera.ProcessKeyboard(DOWN, deltaTime);
+    camera->ProcessKeyboard(DOWN, deltaTime);
 
-  // --- 波浪生成 ---
-  if (glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_PRESS && !spacePressed) {
-    // 简单地在相机正下方附近的随机位置生成
-    float spawnX = camera.Position.x + (rand() % 20 - 10) / 10.0f;
-    float spawnZ = camera.Position.z + (rand() % 20 - 10) / 10.0f;
-    float vX     = -camera.Front.x;
-    float vZ     = -camera.Front.z;
+  static bool wasSpacePressed = false;
+  static glm::vec2 lastSpawnPos(0.0f);
 
-    sim.spawnDirectionalCircularWave(
-        glm::vec2(spawnX, spawnZ), glm::vec2(vX, vZ), 0.02f);
-    spacePressed = true;
-  }
-  if (glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_RELEASE) {
-    spacePressed = false;
-  }
+  if (glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_PRESS) {
+    float spawnDist = 15.0f;
+    glm::vec2 spawnPos(camera->Position.x + camera->Front.x * spawnDist,
+        camera->Position.z + camera->Front.z * spawnDist);
 
-  // --- 暂停 / 单步 / 继续 ---
-  // X 键：
-  //   - 若当前未暂停 -> 进入暂停状态
-  //   - 若当前已暂停 -> 单步前进 0.1 秒
-  if (glfwGetKey(window, GLFW_KEY_X) == GLFW_PRESS && !xPressed) {
-    if (!isPaused) {
-      isPaused = true;
-    } else {
-      stepRequested = true;
+    if (wasSpacePressed) {
+      glm::vec2 velocity = (spawnPos - lastSpawnPos) / deltaTime;
+      sim.spawnDirectionalRandomWave(spawnPos, velocity,
+          std::min(0.6f / glm::length2(velocity), 0.4f), 1.05f);
     }
+
+    lastSpawnPos    = spawnPos;
+    wasSpacePressed = true;
+  } else {
+    wasSpacePressed = false;
+  }
+
+  if (glfwGetKey(window, GLFW_KEY_X) == GLFW_PRESS && !xPressed) {
+    if (!isPaused)
+      isPaused = true;
+    else
+      stepRequested = true;
     xPressed = true;
   }
-  if (glfwGetKey(window, GLFW_KEY_X) == GLFW_RELEASE) {
-    xPressed = false;
-  }
+  if (glfwGetKey(window, GLFW_KEY_X) == GLFW_RELEASE) xPressed = false;
 
-  // C 键：继续运行（退出暂停状态）
   if (glfwGetKey(window, GLFW_KEY_C) == GLFW_PRESS) {
     isPaused      = false;
     stepRequested = false;
@@ -234,24 +399,80 @@ void framebuffer_size_callback(GLFWwindow *window, int width, int height) {
 }
 
 void mouse_callback(GLFWwindow *window, double xposIn, double yposIn) {
+  if (!camera) return;
   float xpos = static_cast<float>(xposIn);
   float ypos = static_cast<float>(yposIn);
-
   if (firstMouse) {
     lastX      = xpos;
     lastY      = ypos;
     firstMouse = false;
   }
-
-  float xoffset = xpos - lastX;
-  float yoffset =
-      lastY - ypos;  // 注意这里是相反的，因为y坐标从底部往上是增大的
+  camera->ProcessMouseMovement(xpos - lastX, lastY - ypos);
   lastX = xpos;
   lastY = ypos;
-
-  camera.ProcessMouseMovement(xoffset, yoffset);
 }
 
 void scroll_callback(GLFWwindow *window, double xoffset, double yoffset) {
-  camera.ProcessMouseScroll(static_cast<float>(yoffset));
+  if (!camera) return;
+  camera->ProcessMouseScroll(static_cast<float>(yoffset));
+}
+
+void screenPosToWorldRay(float mouseX, float mouseY, int screenWidth,
+    int screenHeight, const glm::mat4 &view, const glm::mat4 &proj,
+    glm::vec3 &out_origin, glm::vec3 &out_dir) {
+  // Normalized Device Coordinates
+  float x = (2.0f * mouseX) / screenWidth - 1.0f;
+  float y = 1.0f - (2.0f * mouseY) / screenHeight;
+  glm::vec4 rayNDC(x, y, -1.0f, 1.0f);
+  glm::mat4 inv = glm::inverse(proj * view);
+
+  // point on near plane in world space
+  glm::vec4 nearPoint = inv * glm::vec4(rayNDC.x, rayNDC.y, -1.0f, 1.0f);
+  nearPoint /= nearPoint.w;
+  // point on far plane in world space
+  glm::vec4 farPoint = inv * glm::vec4(rayNDC.x, rayNDC.y, 1.0f, 1.0f);
+  farPoint /= farPoint.w;
+
+  out_origin = glm::vec3(nearPoint);
+  out_dir    = glm::normalize(glm::vec3(farPoint - nearPoint));
+}
+
+void mouse_button_callback(
+    GLFWwindow *window, int button, int action, int mods) {
+  if (button != GLFW_MOUSE_BUTTON_LEFT || action != GLFW_PRESS) return;
+  if (!camera) return;
+
+  // retrieve simulator pointer
+  void *ptr = glfwGetWindowUserPointer(window);
+  if (!ptr) return;
+  WaveSimulator *sim = static_cast<WaveSimulator *>(ptr);
+
+  // get cursor and framebuffer size
+  int width, height;
+  glfwGetFramebufferSize(window, &width, &height);
+
+  // build matrices
+  glm::mat4 projection = glm::perspective(
+      glm::radians(camera->Zoom), (float)width / (float)height, 0.1f, 1000.0f);
+  glm::mat4 view = camera->GetViewMatrix();
+
+  glm::vec3 origin, dir;
+  // Since we use GLFW_CURSOR_DISABLED (FPS camera), we raycast from the screen
+  // center
+  screenPosToWorldRay((float)width / 2.0f, (float)height / 2.0f, width, height,
+      view, projection, origin, dir);
+
+  // intersect with water plane y = 0
+  const float planeY = 0.0f;
+  if (fabs(dir.y) < 1e-6f) return;
+  float t = (planeY - origin.y) / dir.y;
+  if (t <= 0.0f) return;
+  glm::vec3 hit = origin + t * dir;
+
+  // spawn a circular wave at hit.x, hit.z
+  glm::vec2 spawnPos(hit.x, hit.z);
+  float amplitude = 0.01f;
+  float k         = 8.0f;
+  float k_spread  = 1.5f;
+  sim->spawnCircularWave(spawnPos, amplitude, k, k_spread);
 }

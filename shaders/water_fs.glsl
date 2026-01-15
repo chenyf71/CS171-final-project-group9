@@ -2,16 +2,60 @@
 out vec4 FragColor;
 
 in float Height;
+in vec3 Normal;
+in vec3 WorldPos;
+
+uniform vec3 viewPos;
+uniform samplerCube skybox;
+uniform sampler2D normalMap;
+uniform float time;
+
+// 光照方向
+const vec3 lightDir=normalize(vec3(.5,1.,.5));
 
 void main()
 {
-    // 简单的基于高度的颜色混合
-    // 越高越亮(浪尖)，越低越深
-    vec3 deepColor=vec3(0.,.2,.5);
-    vec3 shallowColor=vec3(0.,.6,.9);
+    vec3 viewDir=normalize(viewPos-WorldPos);
+    vec2 uv=WorldPos.xz*.1;
     
-    float t=clamp(Height*1.5+.5,0.,1.);
-    vec3 color=mix(deepColor,shallowColor,t);
+    // 采样两层法线贴图形成交错移动效果
+    vec3 n1=texture(normalMap,uv+vec2(time*.03,time*.03)).rgb*2.-1.;
+    vec3 n2=texture(normalMap,uv*.5-vec2(time*.02,time*.04)).rgb*2.-1.;
     
-    FragColor=vec4(color,1.);
-}
+    // 混合法线贴图
+    vec3 textureNormal=normalize(n1+n2);
+    
+    float strength=.3;// 扰动强度
+    vec3 finalNormal=normalize(vec3(
+        Normal.x+textureNormal.x*strength,
+        Normal.y+textureNormal.z*strength,
+        Normal.z+textureNormal.y*strength
+    ));
+    
+    // 菲涅尔效应 (Fresnel)
+    float cosTheta=clamp(dot(viewDir,finalNormal),0.,1.);
+    float R0=.02;
+    float fresnel=R0+(1.-R0)*pow(1.-cosTheta,5.);
+    
+    // 水体基础色
+    vec3 deepWater=vec3(0.,.05,.1);
+    vec3 shallowWater=vec3(0.,.25,.35);
+    float heightFactor=smoothstep(-1.,1.,Height);
+    vec3 refractionColor=mix(deepWater,shallowWater,heightFactor);
+    
+    // 天空反射
+    vec3 R=reflect(-viewDir,finalNormal);
+    vec3 reflectionColor=texture(skybox,R).rgb;
+
+    vec3 finalColor=mix(refractionColor,reflectionColor,fresnel);
+
+    vec3 halfwayDir=normalize(lightDir+viewDir);
+    float spec=pow(max(dot(finalNormal,halfwayDir),0.),256.);
+    finalColor+=vec3(1.,.9,.8)*spec*.8;
+    
+    float dist=length(viewPos-WorldPos);
+    float fogFactor=exp(-dist*.005);
+    fogFactor=clamp(fogFactor,0.,1.);
+    
+    FragColor=vec4(finalColor,1.);
+    }

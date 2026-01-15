@@ -4,7 +4,6 @@ bin/
 out/
 
 # 忽略编译产生的临时文件
-*.obj
 *.o
 *.a
 *.lib
@@ -28,3 +27,18 @@ compile_commands.json
 # 系统文件
 .DS_Store
 Thumbs.db
+
+# LaTeX build files
+## Core latex/pdflatex auxiliary files:
+*.aux
+*.lof
+*.log
+*.lot
+*.fls
+*.out
+*.toc
+*.fmt
+*.fot
+*.cb
+*.cb2
+.*.lb

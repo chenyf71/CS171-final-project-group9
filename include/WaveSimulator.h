@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 #include <functional>
 #include <glm/glm.hpp>
 #include <glm/gtx/norm.hpp>
@@ -6,13 +7,23 @@
 
 #include "Shader.h"
 
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
 const float GRAVITY               = 9.81f;    // 重力加速度
 const float WATER_RHO             = 1000.0f;  // 水的密度 kg/m^3
 const float WATER_SIGMA           = 0.0728f;  // 水的表面张力 N/m
 const float WATER_SIGMA_RHO_RATIO = WATER_SIGMA / WATER_RHO;
 const float WATER_RHO_GRAVITY     = GRAVITY * WATER_RHO;
 
-enum WavePacketType { NORMAL = 0, FADINGIN = 1, FADINGOUT = 2, DELETE = 3 };
+enum WavePacketType {
+  NORMAL          = 0,
+  FADINGIN        = 1,
+  FADINGOUT       = 2,
+  DELETE          = 3,
+  REFLECTED_GHOST = 4,
+};
 
 // 论文核心数据结构
 class WavePacket {
@@ -56,8 +67,9 @@ public:
   float k_max;
   float length;
   float original_length;
-  WavePacketType type = NORMAL;
-  float weight        = 1.0f;  // 用于计算叠加时的权重
+  WavePacketType type      = NORMAL;
+  float weight             = 1.0f;  // 用于计算叠加时的权重
+  float reflected_distance = 0.0f;  // 反射距离累计（用于淡入淡出计算）
 
   float getWavelength() const { return (2.0f * M_PI) / k_main; }
   glm::vec3 getSpeeds(const float h, const float k) const;
@@ -75,6 +87,9 @@ public:
   // 获取当前位置水深
   float getDepthAt(const glm::vec2 &pos) const;
 
+  // 获取当前位置水深的梯度
+  glm::vec2 getDepthGradientAt(const glm::vec2 &pos) const;
+
   // 获取当前波包是否需要反射
   bool shouldReflectionAt(const glm::vec2 &pos_old, const glm::vec2 &pos_new,
       glm::vec2 &pos_i, glm::vec2 &normal) const;
@@ -82,6 +97,11 @@ public:
   // 处理反射逻辑
   void reflectPacketAt(
       WavePacket &packet, const glm::vec2 &pos_i, const glm::vec2 &normal);
+
+  // 处理衍射逻辑
+  void diffractPacketAt(WavePacket &p, const glm::vec2 &pos_old,
+      const glm::vec2 &pos_new, const glm::vec2 &pos_i, const glm::vec2 &normal,
+      const glm::vec2 &p_old, const glm::vec2 &p_new);
 
   // 生成一个波包
   void spawnWavePackage(const glm::vec2 &p1, const glm::vec2 &p2,
@@ -95,8 +115,11 @@ public:
       glm::vec2 pos, float amplitude, float k, float k_min, float k_max);
 
   // 生成一个物体划过水面导致带初始速度的圆形波浪
-  void spawnDirectionalCircularWave(
-      glm::vec2 pos, glm::vec2 velocity, float amplitude, float k_spread = 1.5f);
+  void spawnDirectionalCircularWave(glm::vec2 pos, glm::vec2 velocity,
+      float amplitude, float k_spread = 1.5f);
+
+  void spawnDirectionalRandomWave(glm::vec2 pos, glm::vec2 velocity,
+      float amplitude, float k_spread = 1.5f);
 
   // 每帧物理更新
   void update(float dt);
@@ -109,6 +132,9 @@ public:
 
   // 获取所有波包（用于 Debug）
   const std::vector<WavePacket> &getPackets() const { return packets; }
+
+  // 获取指定位置的波浪叠加高度 (用于船只浮力)
+  float getWaveHeightAt(const glm::vec2 &pos) const;
 
 private:
   std::vector<WavePacket> packets;

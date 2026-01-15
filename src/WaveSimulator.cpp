@@ -4,6 +4,8 @@
 #include <cmath>
 #include <iostream>
 
+#include "Environment.h"
+
 const float DIV_SQRT2 = 1.0f / std::sqrt(2.0f);
 
 const float FADING_DISTANCE_M    = 3.0f;  // 用于淡入淡出效果的距离，不能为0
@@ -11,6 +13,8 @@ const float GEO_SD_DISTANCE_M_TH = 3.0f;  // 用于几何二分的距离倍率�
 const float GEO_SD_ANGLE_TH      = cos(M_PI / 10);  // 用于几何二分的角度阈值
 const float DIS_SD_M_TH          = 1.3f;            // 用于色散二分的倍率阈值
 const float DIS_SD_CRITICAL_TH   = 143.0f;          // 用于色散二分的临界阈值
+const float DIF_ANGLE_TH =
+    cos(M_PI * 82.0f / 180.0f);  // 用于衍射判断的角度阈值（82度）
 
 float wavelength_to_wavenumber(float wavelength) {
   return (2.0f * M_PI) / wavelength;
@@ -62,7 +66,7 @@ void WaveSimulator::spawnCircularWave(
 void WaveSimulator::spawnCircularWave(
     glm::vec2 pos, float amplitude, float k, float k_min, float k_max) {
   float wavelength  = wavenumber_to_wavelength(k);
-  float phase_drift = 0.0f;  // 初始相位为 0
+  float phase_drift = M_PI;  // 初始相位为 π
 
   // 生成 24 个方向的波包
   const int numDirections = 24;
@@ -87,9 +91,10 @@ void WaveSimulator::spawnCircularWave(
 
 void WaveSimulator::spawnDirectionalCircularWave(
     glm::vec2 pos, glm::vec2 velocity, float amplitude, float k_spread) {
-  float phase_drift = 0.0f;  // 初始相位为 0
+  float phase_drift = M_PI;  // 初始相位为 π
   glm::vec2 v_dir   = glm::normalize(velocity);
   float v_mag       = glm::length2(velocity);
+  if (v_mag < 0.01f) return;
 
   // 生成 24 个方向的波包
   const int numDirections = 24;
@@ -116,6 +121,36 @@ void WaveSimulator::spawnDirectionalCircularWave(
     spawnWavePackage(
         p1, p2, pos, dir1, dir2, amplitude, phase_drift, k, k_min, k_max);
   }
+}
+
+void WaveSimulator::spawnDirectionalRandomWave(
+    glm::vec2 pos, glm::vec2 velocity, float amplitude, float k_spread) {
+  float phase_drift = M_PI;  // 初始相位为 π
+  glm::vec2 v_dir   = glm::normalize(velocity);
+  float v_mag       = glm::length2(velocity);
+  if (v_mag < 0.01f) return;
+
+  // 生成 1 个随机方向的波包
+  float angle_mid  = static_cast<float>(rand()) / RAND_MAX * 2.0f * M_PI;
+  float angle1     = angle_mid - (M_PI / 24);  // +/- 7.5度
+  float angle2     = angle_mid + (M_PI / 24);
+  float dirX1      = cos(angle1);
+  float dirZ1      = sin(angle1);
+  float dirX2      = cos(angle2);
+  float dirZ2      = sin(angle2);
+  glm::vec2 dir    = glm::normalize(glm::vec2(cos(angle_mid), sin(angle_mid)));
+  float dot        = glm::dot(dir, v_dir);
+  float dot2       = dot * dot;                 // cos^2(theta)
+  float k          = GRAVITY / (v_mag * dot2);  // Eq. 20
+  float k_min      = k / k_spread;
+  float k_max      = k * k_spread;
+  float wavelength = wavenumber_to_wavelength(k);
+  glm::vec2 p1(pos.x + dirX1 * wavelength, pos.y + dirZ1 * wavelength);
+  glm::vec2 p2(pos.x + dirX2 * wavelength, pos.y + dirZ2 * wavelength);
+  glm::vec2 dir1 = glm::normalize(glm::vec2(dirX1, dirZ1));
+  glm::vec2 dir2 = glm::normalize(glm::vec2(dirX2, dirZ2));
+  spawnWavePackage(
+      p1, p2, pos, dir1, dir2, amplitude, phase_drift, k, k_min, k_max);
 }
 
 void WaveSimulator::spawnWavePackage(const glm::vec2 &p1, const glm::vec2 &p2,
@@ -147,29 +182,25 @@ void WaveSimulator::spawnWavePackage(const glm::vec2 &p1, const glm::vec2 &p2,
 }
 
 float WaveSimulator::getDepthAt(const glm::vec2 &pos) const {
-  // TODO: 水深需要和环境对接，这里暂时先设置成一个简单的函数
-  if (pos.x > -0.2f) return 10.0f;
-  return 0.05f;
+  return ::Environment::getDepthAt(pos);
+}
+
+glm::vec2 WaveSimulator::getDepthGradientAt(const glm::vec2 &pos) const {
+  // 差分法计算梯度
+  const float delta = 0.01f;  // 1 cm
+  float depth_x1    = getDepthAt(glm::vec2(pos.x + delta, pos.y));
+  float depth_x0    = getDepthAt(glm::vec2(pos.x - delta, pos.y));
+  float depth_y1    = getDepthAt(glm::vec2(pos.x, pos.y + delta));
+  float depth_y0    = getDepthAt(glm::vec2(pos.x, pos.y - delta));
+  float grad_x      = (depth_x1 - depth_x0) / (2 * delta);
+  float grad_y      = (depth_y1 - depth_y0) / (2 * delta);
+  return glm::vec2(grad_x, grad_y);
 }
 
 bool WaveSimulator::shouldReflectionAt(const glm::vec2 &pos_old,
     const glm::vec2 &pos_new, glm::vec2 &pos_i, glm::vec2 &normal) const {
-  // TODO: 反射需要和环境对接，这里暂时先按照 x+y=0.5 这条直线反射
-
-  float d_old = pos_old.x + pos_old.y - 0.5f;
-  float d_new = pos_new.x + pos_new.y - 0.5f;
-
-  if (d_old * d_new < 0.0f) {
-    // 计算交点
-    float t = d_old / (d_old - d_new);
-    pos_i   = pos_old + t * (pos_new - pos_old);
-
-    // 计算法线
-    normal = glm::normalize(glm::vec2(1.0f, 1.0f));
-
-    return true;
-  }
-  return false;
+  return ::Environment::segmentIntersectsObstacle(
+      pos_old, pos_new, pos_i, normal);
 }
 
 glm::vec2 reflectPoint(
@@ -191,11 +222,45 @@ void WaveSimulator::reflectPacketAt(
 
   packets.emplace_back(p1, p2, pint, dir1, dir2, p.amplitude, p.phase_drift,
       p.k_main, p.k_min, p.k_max);
+
+  p.type               = REFLECTED_GHOST;
+  p.reflected_distance = 0.0f;
+}
+
+void WaveSimulator::diffractPacketAt(WavePacket &p, const glm::vec2 &pos_old,
+    const glm::vec2 &pos_new, const glm::vec2 &pos_i, const glm::vec2 &normal,
+    const glm::vec2 &p_old, const glm::vec2 &p_new) {
+  // 衍射处理：波包吸附在物体表面移动
+  glm::vec2 dir_in  = glm::normalize(p_new - p_old);
+  glm::vec2 tangent = glm::vec2(-normal.y, normal.x);
+  if (glm::dot(tangent, dir_in) < 0) tangent = -tangent;
+
+  // 计算旋转 (从 dir_in 到 tangent)
+  float c = glm::dot(dir_in, tangent);
+  float s = dir_in.x * tangent.y - dir_in.y * tangent.x;
+
+  auto rotate = [&](glm::vec2 v) {
+    return glm::vec2(v.x * c - v.y * s, v.x * s + v.y * c);
+  };
+
+  p.dir1 = glm::normalize(rotate(p.dir1));
+  p.dir2 = glm::normalize(rotate(p.dir2));
+
+  // 修正位置
+  float remDist =
+      std::max(0.0f, glm::distance(p_old, p_new) - glm::distance(p_old, pos_i));
+  glm::vec2 newCenter = pos_i + tangent * remDist + normal * 0.1f;
+  glm::vec2 shift     = newCenter - p_new;
+
+  // 更新 pint (相对于波包中心的相对位置进行旋转)
+  glm::vec2 relPint = p.pint - p_new;
+  p.pint            = newCenter + rotate(relPint);
+
+  p.p1 += shift;
+  p.p2 += shift;
 }
 
 void WaveSimulator::update(float dt) {
-  // TODO: 波包衍射
-
   for (auto &p : packets) {
     glm::vec2 p_old = p.getWavefrontCenter();
     float depth     = getDepthAt(p_old);
@@ -209,9 +274,6 @@ void WaveSimulator::update(float dt) {
     // 保存当前能量用于振幅衰减计算
     float atn0 = glm::length(p.p1 - p.p2) * p.length;
     float t0   = WATER_RHO_GRAVITY + WATER_SIGMA * p.k_main * p.k_main;
-
-    // 0. 计算新波长
-    p.k_main = omega / speedPhase;
 
     // 1. 粒子(能量包)随群速度移动 (Eq. 13)
     p.p1 += p.dir1 * speedGroup * dt;
@@ -232,17 +294,74 @@ void WaveSimulator::update(float dt) {
     float t1   = WATER_RHO_GRAVITY + WATER_SIGMA * p.k_main * p.k_main;
     p.amplitude *= std::sqrt((atn0 * t0) / (atn1 * t1));  // Eq. 17
 
-    // 额外的振幅衰减（TODO：要严格复现论文，需要使用 Eq. 18 和 Sec. 3.4 的
-    // 算法，但是上述算法只是一种减小计算量的策略，不是真实的物理模拟。这里先暂时忽略）
-    p.amplitude *= 0.9995f;
+    // 5. 波包折射
+    glm::vec2 p_new          = p.getWavefrontCenter();
+    float depth_new          = getDepthAt(p_new);
+    float k_old              = p.k_main;
+    const int max_iterations = 10;
+    for (int iter = 0; iter < max_iterations; iter++) {
+      // 使用新的深度计算当前 k 下的频率
+      glm::vec3 speeds_new = p.getSpeeds(depth_new, p.k_main);
+      float cp_new         = speeds_new.x;  // phase speed
+      float omega_new      = speeds_new.z;
+      // 收敛判定
+      if (std::abs(omega_new - omega) < 0.001f) break;
+      // 使用当前频率和新的深度计算新的 k
+      p.k_main = omega / cp_new;
+    }
+    // 更新 k_min 和 k_max
+    float k_scale = p.k_main / k_old;
+    p.k_min *= k_scale;
+    p.k_max *= k_scale;
+    // 更新波包方向
+    // Snell 定律折射
+    glm::vec2 gradient = getDepthGradientAt(p_new);
+    if (glm::dot(gradient, gradient) > 1e-8f) {
+      glm::vec2 normal = glm::normalize(gradient);
+      float eta        = k_old / p.k_main;
 
-    // 5. 波包反射
-    glm::vec2 pos_i, normal;
-    if (shouldReflectionAt(p_old, p.getWavefrontCenter(), pos_i, normal)) {
-      reflectPacketAt(p, pos_i, normal);
+      auto compute_refracted_dir = [&](glm::vec2 dir, glm::vec2 n, float eta) {
+        if (glm::dot(n, dir) > 0.0f) n = -n;
+        glm::vec2 result = glm::refract(dir, n, eta);
+        if (glm::length(result) < 0.001f) return dir;
+        return glm::normalize(result);
+      };
+
+      p.dir1 = compute_refracted_dir(p.dir1, normal, eta);
+      p.dir2 = compute_refracted_dir(p.dir2, normal, eta);
+
+      // 重新计算 pint (射线交点)
+      float det = p.dir1.x * p.dir2.y - p.dir1.y * p.dir2.x;
+      if (std::abs(det) > 1e-5f) {
+        glm::vec2 d = p.p2 - p.p1;
+        float t     = (d.x * p.dir2.y - d.y * p.dir2.x) / det;
+        p.pint      = p.p1 + p.dir1 * t;
+      }
     }
 
-    // 6. 处理波包状态转换
+    // 额外的振幅衰减
+    p.amplitude *= 0.995f;
+    // 振幅非常大，水深非常小时，衰减更快
+    p.amplitude *=
+        1.0f - std::exp(-depth_new / (p.amplitude + 0.0001f)) * 0.05f;
+    // 振幅不应超过水深
+    if (p.amplitude * 2 > depth_new) p.amplitude = depth_new / 2.0f;
+
+    // 6. 角度非常大的波包进行反射处理，否则衍射
+    glm::vec2 pos_i, normal;
+    if (shouldReflectionAt(p_old, p_new, pos_i, normal)) {
+      glm::vec2 dir_in = glm::normalize(p_new - p_old);
+      float cos_theta  = std::abs(glm::dot(dir_in, normal));
+      if (cos_theta < DIF_ANGLE_TH) {
+        // 衍射处理
+        diffractPacketAt(p, p_old, p_new, pos_i, normal, p_old, p_new);
+      } else {
+        // 反射处理
+        reflectPacketAt(p, pos_i, normal);
+      }
+    }
+
+    // 7. 处理波包状态转换
     float fadeDist = FADING_DISTANCE_M * p.getWavelength();  // 3λ
 
     if (p.type == FADINGIN) {
@@ -259,19 +378,35 @@ void WaveSimulator::update(float dt) {
       }
     }
 
+    if (p.type == REFLECTED_GHOST) {
+      p.reflected_distance += glm::length(p_new - p_old);
+      if (p.reflected_distance >= fadeDist) {
+        p.type = DELETE;
+      }
+    }
+
     if (p.amplitude < 0.001f) {
       p.type = DELETE;
     }
   }
 
   packets.erase(std::remove_if(packets.begin(), packets.end(),
-                    [](const WavePacket &p) { return p.type == DELETE; }),
+                    [](const WavePacket &p) {
+                      // 如果标记为 DELETE，删除
+                      if (p.type == DELETE) return true;
+
+                      // 如果距离原点太远，强制删除
+                      if (p.p1.x > 100.0f || p.p1.y > 100.0f ||
+                          p.p2.x > 100.0f || p.p2.y > 100.0f ||
+                          p.p1.x < -100.0f || p.p1.y < -100.0f ||
+                          p.p2.x < -100.0f || p.p2.y < -100.0f)
+                        return true;
+
+                      return false;
+                    }),
       packets.end());
 
-  // TODO：移除完全离开模拟区域的波包
-  // TODO：移除完全反射后原来的看不见的波包
-
-  // 7. 波包二分
+  // 8. 波包二分
 
   // Sec. 4.3.1 Geometric Subdivision
   subdivide(
@@ -281,8 +416,9 @@ void WaveSimulator::update(float dt) {
                (glm::dot(p.dir1, p.dir2) < GEO_SD_ANGLE_TH);
       },
       [](const WavePacket &pOld, WavePacket &pNew1, WavePacket &pNew2) {
-        float r = glm::length(
-            pOld.p1 - pOld.pint);  // NOTE: 这里假设了 p1 和 p2 距离 pint 相等
+        float r = (glm::length(pOld.p1 - pOld.pint) +
+                      glm::length(pOld.p2 - pOld.pint)) /
+                  2;
         glm::vec2 dir_sub = pOld.getWavefrontDirection();
         glm::vec2 p_sub   = pOld.pint + dir_sub * r;
 
@@ -361,27 +497,26 @@ void WaveSimulator::uploadUniforms(Shader &shader) {
   // Serialize data to std::vector<float>
   packetData.clear();
   packetData.reserve(
-      packets.size() * 12);  // 3 vec4s per packet * 4 floats = 12 floats
+      packets.size() * 8);  // 2 vec4s per packet * 4 floats = 8 floats
 
   for (const auto &p : packets) {
-    // Pixel 0: p1.xy, p2.xy
-    packetData.push_back(p.p1.x);
-    packetData.push_back(p.p1.y);
-    packetData.push_back(p.p2.x);
-    packetData.push_back(p.p2.y);
-
-    // Pixel 1: dir.xy, pint.xy
-    glm::vec2 D = p.getWavefrontDirection();
-    packetData.push_back(D.x);
-    packetData.push_back(D.y);
+    // Pixel 0: pint.xy, dir.xy
     packetData.push_back(p.pint.x);
     packetData.push_back(p.pint.y);
 
-    // Pixel 2: amplitude, k, phase_drift
+    glm::vec2 D = p.getWavefrontDirection();
+    packetData.push_back(D.x);
+    packetData.push_back(D.y);
+
+    // Pixel 1: amplitude, k, phase_drift, dist_travel_min
     packetData.push_back(p.amplitude * p.weight);
     packetData.push_back(p.k_main);
     packetData.push_back(p.phase_drift);
-    packetData.push_back(0.0f);  // TODO: Unused, need to be removed
+
+    float dist_travel_max = glm::length(p.getWavefrontCenter() - p.pint);
+    float wavelength      = p.getWavelength();
+    float dist_travel_min = dist_travel_max - 3.0f * wavelength;
+    packetData.push_back(dist_travel_min);
   }
 
   if (!packetData.empty()) {
@@ -391,11 +526,42 @@ void WaveSimulator::uploadUniforms(Shader &shader) {
         packetData.data(), GL_DYNAMIC_DRAW);
 
     // 2. Bind Texture to Buffer
-    glActiveTexture(GL_TEXTURE0);
+    glActiveTexture(GL_TEXTURE2);
     glBindTexture(GL_TEXTURE_BUFFER, tboTexID);
     glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32F, tboID);
 
-    // 3. Set sampler uniform to unit 0
-    shader.setInt("uWavePackets", 0);
+    // 3. Set sampler uniform to unit 2
+    shader.setInt("uWavePackets", 2);
   }
+}
+
+float WaveSimulator::getWaveHeightAt(const glm::vec2 &pos) const {
+  float h = 0.0f;
+
+  for (const auto &p : packets) {
+    if (p.amplitude < 0.002f) continue;
+    float distSq = glm::length2(pos - p.pint);
+    if (distSq > 900.0f) continue;
+    float wavelength      = p.getWavelength();
+    float dist_travel_max = glm::length(p.getWavefrontCenter() - p.pint);
+    float dist_travel_min = dist_travel_max - 3.0f * wavelength;
+
+    float dist_travel = glm::length(pos - p.pint);
+    float u =
+        (dist_travel - dist_travel_min) / (dist_travel_max - dist_travel_min);
+    if (u < 0.0f || u > 1.0f) continue;
+    glm::vec2 dir         = glm::normalize(p.getWavefrontDirection());
+    glm::vec2 diff        = pos - p.pint;
+    float dist_tangential = diff.x * dir.y - diff.y * dir.x;
+    float width           = 3.0f * wavelength;
+    float v               = (dist_tangential + width) / (2.0f * width);
+
+    if (v < 0.0f || v > 1.0f) continue;
+    float phi =
+        ((1.0f - cos(2.0f * M_PI * u)) * (1.0f - cos(2.0f * M_PI * v))) * 0.25f;
+    float phase = p.k_main * (dist_travel - p.phase_drift);
+
+    h += p.amplitude * p.weight * phi * cos(phase);
+  }
+  return h;
 }
